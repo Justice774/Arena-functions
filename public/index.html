@@ -1054,6 +1054,10 @@ function makePeerRooms(){
         if(msg.type==='welcome'){
           selfId=msg.id;peerList=msg.peers||[];joined=true;settle(true);
         }else if(msg.type==='peers'){peerList=msg.peers||[];}
+        else if(msg.type==='peer_update'&&msg.peer&&typeof msg.peer.id==='string'){
+          const i=peerList.findIndex(p=>p.id===msg.peer.id);
+          if(i<0)peerList.push(msg.peer);else peerList[i]=msg.peer;
+        }
         else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
         else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
       });
