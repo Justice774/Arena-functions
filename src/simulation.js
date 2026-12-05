@@ -174,7 +174,9 @@ class FixedStepRunner {
 
   advance(frameSeconds, nowMs = 0) {
     if (!finite(frameSeconds, 0, 10)) throw new RangeError('Invalid frame duration');
-    this.accumulator += Math.min(frameSeconds, MAX_FRAME_SECONDS);
+    const acceptedFrame = Math.min(frameSeconds, MAX_FRAME_SECONDS);
+    this.droppedSeconds += frameSeconds - acceptedFrame;
+    this.accumulator += acceptedFrame;
     let steps = 0;
     while (this.accumulator >= this.stepSeconds && steps < this.maxCatchUpTicks) {
       for (const room of this.rooms.values()) room.step(this.stepSeconds, nowMs);
