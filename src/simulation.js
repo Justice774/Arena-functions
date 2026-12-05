@@ -149,7 +149,6 @@ class MatchRoom {
     this.walls = this.walls.filter(wall => wall.owner !== playerId);
     this.projectiles = this.projectiles.filter(projectile => projectile.owner !== playerId);
     for (const wall of owned) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: playerId, expiresAt: wall.expiresAt });
-    this.updateProjectiles(dt);
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
     return true;
   }
@@ -483,6 +482,7 @@ class MatchRoom {
       }
       fighter.previousButtons = { attack: input.attack, skillQ: input.skillQ, skillE: input.skillE, jump: input.jump };
     }
+    this.updateProjectiles(dt);
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
   }
 
