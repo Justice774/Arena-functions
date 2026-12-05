@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
+const { validatePresence, safePathname } = require('./protocol');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, 'public');
@@ -17,7 +18,7 @@ function send(ws, data) {
 }
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
-    .map(c => ({ id: c.clientId, updatedAt: c.presenceUpdatedAt || 0, presence: c.presence || {} }));
+    .map(c => ({ id: c.clientId, updatedAt: c.presenceUpdatedAt || 0, inputSeq: c.inputSeq || 0, presence: c.presence || {} }));
 }
 function broadcastPeers(room) {
   const peers = snapshot(room);
@@ -55,7 +56,8 @@ function safeRoomName(value) {
 }
 
 const server = http.createServer((req, res) => {
-  const pathname = new URL(req.url, 'http://localhost').pathname;
+  const pathname = safePathname(req.url);
+  if (!pathname) { res.writeHead(400); return res.end('Bad Request'); }
   const requested = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const file = path.resolve(ROOT, requested);
   if (!file.startsWith(ROOT + path.sep) && file !== path.join(ROOT, 'index.html')) {
@@ -74,7 +76,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 server.on('upgrade', (req, socket, head) => {
-  if (new URL(req.url, 'http://localhost').pathname !== '/ws') {
+  if (safePathname(req.url) !== '/ws') {
     socket.destroy(); return;
   }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
@@ -83,6 +85,7 @@ server.on('upgrade', (req, socket, head) => {
 wss.on('connection', ws => {
   ws.clientId = crypto.randomUUID();
   ws.presence = {};
+  ws.inputSeq = 0;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', raw => {
@@ -116,18 +119,10 @@ wss.on('connection', ws => {
 
     const room = ws.room;
     if (!room) return;
-    if (msg.type === 'presence' && msg.presence && typeof msg.presence === 'object') {
-      // Only accept plain, bounded JSON presence objects.
-      const incoming = msg.presence;
-      const patch = {};
-      for (const key of ['nick', 'kind', 'inp', 'g']) {
-        if (Object.prototype.hasOwnProperty.call(incoming, key)) patch[key] = incoming[key];
-      }
-      // A guest may submit controls, but only the room creator may publish
-      // authoritative match snapshots. Never trust a client-supplied host flag.
-      if (ws.role === 'host') { delete patch.inp; patch.host = true; }
-      else { delete patch.g; patch.host = false; }
-      if (JSON.stringify(patch).length > 12000) return;
+    if (msg.type === 'presence') {
+      const patch = validatePresence(msg.presence, ws.role);
+      if (!patch) return;
+      if (Object.prototype.hasOwnProperty.call(patch, 'inp')) ws.inputSeq++;
       ws.presence = { ...ws.presence, ...patch };
       ws.presenceUpdatedAt = Date.now();
       scheduleBroadcastPeers(room);
