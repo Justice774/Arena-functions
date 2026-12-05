@@ -130,3 +130,35 @@ test('guest detects a stalled host snapshot stream and clears the warning on rec
   assert.equal(context.trackHostSnapshot(host, 3000), false);
   assert.equal(context.net.hostSnapshotV, 11);
 });
+
+
+test('guest reconnects to the room and waits for the next match', async () => {
+  const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const match = html.match(/function reconnectGuest\(\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'reconnectGuest helper should exist');
+  const joined = [];
+  const room = {
+    presence: patch => { joined.push(patch); return Promise.resolve(); },
+    leave: () => Promise.resolve()
+  };
+  const context = {
+    net: { role: 'client', code: 'ABCDE', reconnecting: false, game: { id: 'old' }, applied: {} },
+    rooms: { join: async (...args) => { joined.push(args); return room; } },
+    performance: { now: () => 1000 },
+    say: () => {},
+    myNick: () => 'Guest',
+    chosen: 'root2',
+    setTimeout: () => 0
+  };
+  vm.runInNewContext(match[0], context);
+  context.reconnectGuest();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(context.net.room, room);
+  assert.equal(context.net.reconnecting, false);
+  assert.equal(context.net.awaitingNextMatch, true);
+  assert.equal(context.net.game, null);
+  assert.equal(context.net.matchId, null);
+  assert.equal(joined[0][0], 'arena-abcde');
+  assert.equal(joined[0][1], 'client');
+  assert.equal(joined[1].host, false);
+});
