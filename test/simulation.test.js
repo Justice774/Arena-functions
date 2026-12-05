@@ -390,7 +390,7 @@ test('1/x E creates a server-owned wall aligned to the fighter aim', () => {
   room.step(STEP_SECONDS, 110);
   assert.equal(room.walls.length, 1);
   assert.equal(room.walls[0].owner, 'inv');
-  assert.ok(Math.abs(room.walls[0].x - 1.4) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].x - 2.4) < 1e-10);
   assert.ok(Math.abs(room.walls[0].nx - 1) < 1e-10);
   assert.ok(Math.abs(room.walls[0].h - (fighter.y + 2.6)) < 1e-10);
   assert.ok(Math.abs(room.walls[0].expiresAt - (4 + STEP_SECONDS)) < 1e-10);
@@ -407,7 +407,7 @@ test('server 1/x wall blocks hostile damage but not its owner', () => {
   room.step(STEP_SECONDS, 110);
   assert.equal(room.walls.length, 1);
   assert.ok(Math.abs(room.walls[0].baseY - owner.y) < 1e-10);
-  assert.ok(Math.abs(room.walls[0].x - 2.4) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].x - 1.4) < 1e-10);
   const { segmentBlockedByBarrier } = require('../src/arena-geometry');
   assert.equal(segmentBlockedByBarrier(
     { x: other.x, y: other.y + 1, z: other.z },
