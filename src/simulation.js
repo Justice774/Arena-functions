@@ -110,6 +110,7 @@ class MatchRoom {
     const fighter = this.fighters.get(playerId);
     if (!fighter || fighter.bot) return false;
     this.fighters.delete(playerId);
+    this.walls = this.walls.filter(wall => wall.owner !== playerId);
     return true;
   }
 
