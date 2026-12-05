@@ -75,3 +75,34 @@ test('a held jump input produces one jump edge instead of auto-bunny-hopping', (
   assert.ok(firstVy > 0);
   assert.equal(fighter.vy, firstVy - 24 * STEP_SECONDS);
 });
+
+test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
+  const room = new MatchRoom({ id: 'room-wall-hit' });
+  const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
+  room.start();
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6 });
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
+  assert.equal(target.hp, 100);
+});
+
+test('server damage gate lets the 1/x wall owner attack through their own barrier', () => {
+  const room = new MatchRoom({ id: 'room-wall-owner' });
+  const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
+  room.start();
+  room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6 });
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.equal(target.hp, 80);
+});
+
+test('server removes barriers after their authoritative lifetime expires', () => {
+  const room = new MatchRoom({ id: 'room-wall-expiry' });
+  const owner = room.addPlayer({ id: 'owner' });
+  room.start();
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0, duration: 0.02 });
+  room.step(STEP_SECONDS, 20);
+  assert.equal(room.walls.length, 1);
+  room.step(STEP_SECONDS, 40);
+  assert.equal(room.walls.length, 0);
+});
