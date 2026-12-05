@@ -1118,6 +1118,15 @@ function leaveTeam(message){
   $('mpJoin').hidden=false;$('lobby').hidden=true;$('settings').hidden=false;
   $('mpCreate').disabled=$('mpEnter').disabled=false;say(message||'Ты вышел из команды.');
 }
+function trackHostSnapshot(host,now){
+  const g=host&&host.presence&&host.presence.g;
+  if(!g||typeof g.id!=='string'||!Number.isSafeInteger(g.v)||g.v<1||g.o) return false;
+  if(net.hostSnapshotId!==g.id||net.hostSnapshotV!==g.v){
+    net.hostSnapshotId=g.id;net.hostSnapshotV=g.v;net.hostSnapshotAt=now;
+    return false;
+  }
+  return now-(net.hostSnapshotAt||now)>1800;
+}
 function lobbyTick(){
   if(!net) return;
   if(net.room.isClosed()){
@@ -1131,8 +1140,12 @@ function lobbyTick(){
   send({nick:myNick(),kind:chosen});
   if(net.role!=='client') return;
   const now=performance.now(),host=hostPeer();
-  if(host){net.hostSeen=now;net.found=true;readHost(host.presence.g);}
-  else if(now-net.hostSeen>(net.found?4000:7000)){
+  if(host){
+    net.hostSeen=now;net.found=true;readHost(host.presence.g);
+    const stalled=state==='play'&&trackHostSnapshot(host,now);
+    if(stalled&&!net.hostStalled){net.hostStalled=true;say('Хост временно не отвечает. Матч приостановлен; ожидаю восстановления.');}
+    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');}
+  }else if(now-net.hostSeen>(net.found?4000:7000)){
     const msg=net.found?'Хост вышел из игры.':'Команда с таким кодом не найдена. Проверь код и то, что хост в игре.';
     leaveTeam(msg);toMenu();
   }
@@ -1206,7 +1219,7 @@ function hostSend(force){
   // ушедших игроков убираем с поля
   const here=new Set(net.room.peers().map(p=>p.peer));
   for(const f of fighters) if(f.remote&&!f.gone&&!here.has(f.remote)) dropFighter(f);
-  net.log=net.log.filter(e=>now-e[1]<900).slice(-40);
+  net.log=net.log.filter(e=>now-e[1]<2500).slice(-40);
   const g={id:net.matchId,v:++net.snapshotSeq,m:mode,c:coop?1:0,l:round(left),t:round(time),o:state==='over'?1:0,w:winner?fighters.indexOf(winner):-1,
     r:fighters.map(f=>[f.remote||(f===player?'host':''),f.kind,f.name,f.team]),
     f:fighters.map(f=>[round(f.x),round(f.y),round(f.z),round(f.face),Math.ceil(f.hp),f.alive?1:0,f.kills,f.deaths,round(f.dead>99?0:f.dead),
