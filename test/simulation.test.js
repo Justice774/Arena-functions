@@ -56,3 +56,22 @@ test('fixed-step runner advances all rooms with bounded catch-up', () => {
   assert.equal(b.tick, 5);
   assert.ok(runner.droppedSeconds > 0);
 });
+
+test('server uses the original arena platform heights and starts fighters on the surface', () => {
+  const room = new MatchRoom({ id: 'room-platform' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player', x: 0, z: 0 });
+  assert.equal(fighter.y, 2.4);
+  assert.equal(fighter.grounded, true);
+});
+
+test('a held jump input produces one jump edge instead of auto-bunny-hopping', () => {
+  const room = new MatchRoom({ id: 'room-jump' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player', x: 8, z: 8 });
+  room.start();
+  room.submitInput('p1', input(1, { jump: true }), 100);
+  room.step(STEP_SECONDS, 110);
+  const firstVy = fighter.vy;
+  room.step(STEP_SECONDS, 127);
+  assert.ok(firstVy > 0);
+  assert.equal(fighter.vy, firstVy - 24 * STEP_SECONDS);
+});
