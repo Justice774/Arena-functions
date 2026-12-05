@@ -78,3 +78,13 @@ test('rejects replay event sequence numbers outside the match safety bound', () 
   assert.equal(validatePresence({ g: { ...base, e: [[1e9 + 1, 'h', 0, 1]] } }, 'host'), null);
   assert.equal(validatePresence({ g: { ...base, e: [[Number.MAX_SAFE_INTEGER, 'h', 0, 1]] } }, 'host'), null);
 });
+
+
+test('bounds optional host snapshot revisions when supplied', () => {
+  const base = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
+    r: [['host', 'root2', 'Host', 0]], f: [Array(17).fill(0)], e: [] };
+  assert.ok(validatePresence({ g: { ...base, v: 1 } }, 'host'));
+  for (const v of [0, -1, 1.5, 1e9 + 1, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(validatePresence({ g: { ...base, v } }, 'host'), null);
+  }
+});

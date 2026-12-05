@@ -20,6 +20,7 @@ select,.btn{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a43
 .btn.big{font-size:18px;background:#4658d8;border:0;padding:12px 38px}
 .hint{color:#8c95c0;text-align:center;max-width:640px}
 [hidden]{display:none!important}
+#netStatus{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:5;max-width:min(90vw,560px);padding:8px 14px;border:1px solid #d5a34a;background:#35270fdd;color:#ffe1a3;border-radius:10px;text-align:center;pointer-events:none}
 #score{position:fixed;top:10px;left:10px;background:#0009;padding:8px 12px;border-radius:10px;min-width:170px;pointer-events:none}
 #score div{display:flex;justify-content:space-between;gap:16px}
 #graphBox{position:fixed;top:10px;right:10px;background:#0009;border-radius:10px;padding:8px;pointer-events:none;text-align:center}
@@ -54,6 +55,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <body>
 <div id="labels"></div>
 <div id="hud" hidden>
+  <div id="netStatus" hidden></div>
   <div id="score"></div>
   <div id="graphBox"><canvas id="graph" width="360" height="220"></canvas><div id="graphText"></div></div>
   <div id="feed"></div>
@@ -995,7 +997,9 @@ const camPos=new THREE.Vector3(0,30,34),camLook=new THREE.Vector3();
 let last=null;
 function frame(now){
   requestAnimationFrame(frame);
-  const dt=last===null?0:Math.min(.04,(now-last)/1000);last=now;
+  const elapsed=last===null?0:now-last;
+  if(elapsed>600&&net&&net.role==='host') net.hostStallUntil=now+350;
+  const dt=Math.min(.04,elapsed/1000);last=now;
   if(state==='play'&&dt>0){
     time+=dt;
     updateAim();
@@ -1041,11 +1045,15 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0;
+      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0,closeReason=null;
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('Сервер не отвечает')),12000);
+        const timer=setTimeout(()=>{
+          closed=true;closeReason='join_timeout';
+          try{ws.close();}catch{}
+          reject(new Error('Сервер не отвечает'));
+        },12000);
         waiters.push({resolve,reject,timer});
       });
       ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
@@ -1055,11 +1063,11 @@ function makePeerRooms(){
         if(msg.type==='welcome'){
           selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
         }else if(msg.type==='peers'){const old=new Map(peerList.map(p=>[p.id,p]));peerList=(msg.peers||[]).map(p=>{const prev=old.get(p.id);return {...p,inputReceivedAt:!prev||prev.inputSeq!==p.inputSeq?performance.now():prev.inputReceivedAt};});}
-        else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
-        else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
+        else if(msg.type==='error'){closed=true;closeReason='join_rejected';try{ws.close();}catch{}settle(false,new Error(msg.message||'Ошибка сервера'));}
+        else if(msg.type==='room_closed'){closed=true;closeReason='host_left';peerList=[];say('Хост завершил игру.');}
       });
-      ws.addEventListener('close',()=>{closed=true;peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
-      ws.addEventListener('error',()=>{if(!joined)settle(false,new Error('Ошибка соединения с сервером'));});
+      ws.addEventListener('close',()=>{closed=true;if(!closeReason)closeReason='socket_closed';peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
+      ws.addEventListener('error',()=>{if(!joined){closed=true;closeReason='socket_error';try{ws.close();}catch{}settle(false,new Error('Ошибка соединения с сервером'));}});
       await ready;
       const self={peer:selfId,presence:ownPresence,sameTab:true,kind:'player'};
       return {
@@ -1073,7 +1081,8 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
-        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN)return true;return ++ticksWithoutMessages>=25;},
+        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN){if(!closeReason)closeReason='socket_closed';return true;}if(++ticksWithoutMessages>=25){closeReason='timeout';closed=true;try{ws.close();}catch{}return true;}return false;},
+        closeReason(){return closeReason;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
@@ -1103,7 +1112,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null,snapshotSeq:0,lastReplaySnapshotSeq:0,lastReplayRestartSignature:null,hostStallUntil:0};
   send({nick:myNick(),kind:chosen,host:role==='host',inp:null,g:null});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=role!=='host';
@@ -1112,14 +1121,59 @@ async function enterTeam(role,code){
 }
 function leaveTeam(message){
   if(!net) return;
+  $('netStatus').hidden=true;
   clearInterval(net.timer);net.room.leave().catch(()=>{});net=null;
   $('mpJoin').hidden=false;$('lobby').hidden=true;$('settings').hidden=false;
   $('mpCreate').disabled=$('mpEnter').disabled=false;say(message||'Ты вышел из команды.');
 }
+function trackHostSnapshot(host,now){
+  const g=host&&host.presence&&host.presence.g;
+  if(!g||typeof g.id!=='string'||!Number.isSafeInteger(g.v)||g.v<1||g.o) return false;
+  if(net.hostSnapshotId!==g.id||net.hostSnapshotV!==g.v){
+    net.hostSnapshotId=g.id;net.hostSnapshotV=g.v;net.hostSnapshotAt=now;
+    return false;
+  }
+  return now-(net.hostSnapshotAt||now)>1800;
+}
+function reconnectGuest(){
+  if(!net||net.role!=='client'||net.reconnecting) return;
+  const current=net;
+  current.reconnecting=true;
+  current.reconnectDeadline=performance.now()+20000;
+  say('Связь потеряна. Пытаюсь переподключиться…');
+  $('netStatus').textContent='Связь потеряна. Пытаюсь переподключиться…';$('netStatus').hidden=false;
+  const attempt=async()=>{
+    if(net!==current) return;
+    if(performance.now()>current.reconnectDeadline){
+      current.reconnecting=false;
+      leaveTeam('Не удалось восстановить связь. Проверь интернет и подключись к комнате заново.');
+      toMenu();
+      return;
+    }
+    try{
+      const room=await rooms.join('arena-'+current.code.toLowerCase(),'client');
+      if(net!==current){room.leave().catch(()=>{});return;}
+      current.room=room;current.reconnecting=false;current.awaitingNextMatch=true;
+      current.count={q:0,e:0,j:0};
+      for(const key of Object.keys(keys)) keys[key]=false;
+      firing=false;jumpPressed=false;touch.x=touch.y=0;aimPad.active=false;
+      current.matchId=null;current.game=null;current.applied=null;
+      current.hostSeen=performance.now();current.found=false;
+      current.hostSnapshotId=null;current.hostSnapshotV=null;current.hostStalled=false;
+      room.presence({nick:myNick(),kind:chosen,host:false,inp:null,g:null}).catch(()=>{});
+      say('Связь восстановлена. Ты вернулся в комнату; следующий матч начнётся автоматически.');
+      $('netStatus').textContent='Связь восстановлена. Ожидай следующего матча.';$('netStatus').hidden=false;
+    }catch(e){
+      if(net===current&&performance.now()<=current.reconnectDeadline) setTimeout(attempt,1000);
+    }
+  };
+  attempt();
+}
 function lobbyTick(){
   if(!net) return;
   if(net.room.isClosed()){
-    leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
+    if(net.role==='client'&&net.room.closeReason()!=='host_left'){reconnectGuest();return;}
+    leaveTeam(net.role==='client'?'Хост завершил игру. Подключись к комнате заново, когда он создаст новую.':'Соединение с сервером потеряно. Матч остановлен.');
     toMenu();
     return;
   }
@@ -1129,8 +1183,12 @@ function lobbyTick(){
   send({nick:myNick(),kind:chosen});
   if(net.role!=='client') return;
   const now=performance.now(),host=hostPeer();
-  if(host){net.hostSeen=now;net.found=true;readHost(host.presence.g);}
-  else if(now-net.hostSeen>(net.found?4000:7000)){
+  if(host){
+    net.hostSeen=now;net.found=true;readHost(host.presence.g);
+    const stalled=state==='play'&&trackHostSnapshot(host,now);
+    if(stalled&&!net.hostStalled){net.hostStalled=true;say('Хост временно не отвечает. Матч приостановлен; ожидаю восстановления.');$('netStatus').textContent='Хост временно не отвечает. Матч приостановлен.';$('netStatus').hidden=false;}
+    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');if(net.awaitingNextMatch){$('netStatus').textContent='Связь восстановлена. Ожидай следующего матча.';$('netStatus').hidden=false;}else $('netStatus').hidden=true;}
+  }else if(now-net.hostSeen>(net.found?4000:7000)){
     const msg=net.found?'Хост вышел из игры.':'Команда с таким кодом не найдена. Проверь код и то, что хост в игре.';
     leaveTeam(msg);toMenu();
   }
@@ -1154,7 +1212,7 @@ function hostStart(){
     if(together) fighters.forEach((f,i)=>{f.team=i<humans?1:2;});
   });
   coop=together;
-  net.match++;net.log=[];net.matchId=`${Date.now()%1e7}-${net.match}`;
+  net.match++;net.seq=0;net.snapshotSeq=0;net.log=[];net.matchId=`${Date.now()%1e7}-${net.match}`;
   hostSend(true);
 }
 function netLog(...ev){
@@ -1174,7 +1232,14 @@ function remoteInput(f){
   // A stale or mismatched input releases held controls and consumes pending
   // edge counters, so a key pressed just before tab suspension cannot fire
   // unexpectedly when the guest returns.
-  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600;
+  const now=performance.now();
+  // After a suspended host frame loop, discard queued guest controls briefly.
+  // This consumes Q/E/jump edges and prevents them firing late on resume.
+  if(now<net.hostStallUntil){
+    if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+    return idle;
+  }
+  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||now-p.inputReceivedAt>600;
   if(stale){
     f.inputWasStale=true;
     if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
@@ -1197,8 +1262,8 @@ function hostSend(force){
   // ушедших игроков убираем с поля
   const here=new Set(net.room.peers().map(p=>p.peer));
   for(const f of fighters) if(f.remote&&!f.gone&&!here.has(f.remote)) dropFighter(f);
-  net.log=net.log.filter(e=>now-e[1]<900).slice(-40);
-  const g={id:net.matchId,m:mode,c:coop?1:0,l:round(left),t:round(time),o:state==='over'?1:0,w:winner?fighters.indexOf(winner):-1,
+  net.log=net.log.filter(e=>now-e[1]<2500).slice(-40);
+  const g={id:net.matchId,v:++net.snapshotSeq,m:mode,c:coop?1:0,l:round(left),t:round(time),o:state==='over'?1:0,w:winner?fighters.indexOf(winner):-1,
     r:fighters.map(f=>[f.remote||(f===player?'host':''),f.kind,f.name,f.team]),
     f:fighters.map(f=>[round(f.x),round(f.y),round(f.z),round(f.face),Math.ceil(f.hp),f.alive?1:0,f.kills,f.deaths,round(f.dead>99?0:f.dead),
       (f.shield>0?1:0)|(f.guard>0?2:0)|(f.absorb>0?4:0)|(f.squared>0?8:0)|(f.keep>0?16:0)|(f.gone?32:0),
@@ -1213,10 +1278,10 @@ function dropFighter(f){f.gone=true;f.alive=false;f.dead=1e9;f.mesh.g.visible=fa
 function readHost(g){
   if(!g||!Array.isArray(g.r)||!Array.isArray(g.f)) return;
   const me=g.r.findIndex(r=>r[0]===net.room.peers().find(p=>p.sameTab)?.peer);
-  if(me<0){say('Бой уже идёт. Дождись следующего.');return;}
+  if(me<0){if(!net.awaitingNextMatch)say('Бой уже идёт. Дождись следующего.');return;}
   if(g.id!==net.matchId){
     if(g.o) return;
-    net.matchId=g.id;net.seen=0;
+    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;net.awaitingNextMatch=false;$('netStatus').hidden=true;
     const roster=g.r.slice(0,8);
     startMatch(()=>{
       roster.forEach((r,i)=>{const f=addFighter(kindOf(r[1]),clean(r[2])||'Игрок',false);f.team=num(r[3]);if(i===me) player=f;});
@@ -1232,7 +1297,7 @@ function clientStep(dt){
   if(g!==net.applied){
     net.applied=g;
     mode=g.m==='time'?'time':'frags';left=num(g.l);time=num(g.t);coop=!!g.c;
-    replay(Array.isArray(g.e)?g.e:[]);
+    replay(Array.isArray(g.e)?g.e:[],g.v);
     g.f.forEach((v,i)=>{
       const f=fighters[i];if(!f) return;
       const [x,y,z,face,hp,alive,kills,deaths,dead,flags,cd,cdq,cde,x_,series,squared,seriesT]=v.map(n=>num(n));
@@ -1272,10 +1337,34 @@ function validReplayEvent(ev){
   if(type==='k') return ev.length===4&&Number.isInteger(a)&&a>=-1&&a<fighters.length&&Number.isInteger(rest[0])&&rest[0]>=0&&rest[0]<fighters.length;
   return ['a','q','e'].includes(type)&&ev.length===11&&Number.isInteger(a)&&a>=0&&a<fighters.length&&rest.length===8&&rest.every(Number.isFinite);
 }
-function replay(events){
+function replay(events,snapshotSeq){
   if(!Array.isArray(events)) return;
-  for(const ev of events){
-    if(!validReplayEvent(ev)) continue;
+  let replayEvents=events.filter(validReplayEvent);
+  // Snapshot event arrays preserve host insertion order. A descending
+  // sequence marks an outlier/host counter reset; replay only the fresh
+  // increasing suffix instead of letting the outlier poison the cursor.
+  if(Number.isSafeInteger(snapshotSeq)&&snapshotSeq>net.lastReplaySnapshotSeq){
+    let restartAt=-1;
+    for(let i=1;i<replayEvents.length;i++){
+      if(replayEvents[i][0]<=replayEvents[i-1][0]) restartAt=i;
+    }
+    if(restartAt>=0){
+      const signature=`${replayEvents[restartAt-1][0]}>${replayEvents[restartAt][0]}`;
+      replayEvents=replayEvents.slice(restartAt);
+      // Keep filtering the same outlier on every snapshot, but reset the
+      // cursor only once for this exact sequence break.
+      if(net.lastReplayRestartSignature!==signature) net.seen=0;
+      net.lastReplayRestartSignature=signature;
+    }else{
+      net.lastReplayRestartSignature=null;
+      if(replayEvents.length&&replayEvents.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>replayEvents[i-1][0]))){
+        // The outlier has aged out of the host's rolling event log.
+        net.seen=0;
+      }
+    }
+    net.lastReplaySnapshotSeq=snapshotSeq;
+  }
+  for(const ev of replayEvents){
     const [seq,type,a,...rest]=ev;
     if(!(seq>net.seen)) continue;
     net.seen=seq;

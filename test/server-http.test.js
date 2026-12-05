@@ -44,7 +44,7 @@ async function freePort() {
 test('HTTP server safely serves root and rejects a double-slash path', { timeout: 12000 }, async t => {
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), ALLOWED_ORIGINS: 'http://allowed.example', UNJOINED_TIMEOUT_MS: '300' },
     stdio: ['ignore', 'ignore', 'pipe']
   });
   let stderr = '';
@@ -56,7 +56,10 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
 
   let host;
   let guest;
-  t.after(() => { host?.close(); guest?.close(); });
+  let invalid;
+  let idle;
+  let forbidden;
+  t.after(() => { host?.close(); guest?.close(); invalid?.close(); idle?.close(); });
 
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
@@ -79,7 +82,12 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   assert.equal(await malformed.text(), 'Bad Request');
 
   const wsUrl = `ws://127.0.0.1:${port}/ws`;
-  host = new WebSocket(wsUrl);
+  forbidden = new WebSocket(wsUrl, { origin: 'https://untrusted.example' });
+  const forbiddenStatus = await new Promise(resolve => forbidden.once('unexpected-response', (_request, response) => resolve(response.statusCode)));
+  assert.equal(forbiddenStatus, 403, 'unlisted browser origins should be rejected during upgrade');
+
+  const wsOptions = { origin: 'http://allowed.example' };
+  host = new WebSocket(wsUrl, wsOptions);
   const hostWelcome = waitForMessage(host, message => message.type === 'welcome');
   await new Promise((resolve, reject) => {
     host.once('open', resolve);
@@ -88,7 +96,7 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   host.send(JSON.stringify({ type: 'join', room: 'arena-abcde', role: 'host' }));
   assert.equal((await hostWelcome).type, 'welcome');
 
-  guest = new WebSocket(wsUrl);
+  guest = new WebSocket(wsUrl, wsOptions);
   const guestWelcome = waitForMessage(guest, message => message.type === 'welcome');
   await new Promise((resolve, reject) => {
     guest.once('open', resolve);
@@ -115,4 +123,24 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   assert.deepEqual(relayedGuest.presence.inp, guestInput);
   assert.equal(relayedGuest.presence.host, false);
   assert.equal(relayedGuest.inputSeq, 1);
+
+  const guestClosed = new Promise(resolve => guest.once('close', code => resolve(code)));
+  for (let i = 0; i < 140; i++) {
+    guest.send(JSON.stringify({ type: 'presence', presence: { nick: 'Guest', kind: 'root2' } }));
+  }
+  assert.equal(await guestClosed, 1008, 'excessive message rates should close the client connection');
+
+  invalid = new WebSocket(wsUrl, wsOptions);
+  await new Promise((resolve, reject) => {
+    invalid.once('open', resolve);
+    invalid.once('error', reject);
+  });
+  const invalidClosed = new Promise(resolve => invalid.once('close', code => resolve(code)));
+  invalid.send(JSON.stringify({ type: 'join', room: 'not-a-room', role: 'client' }));
+  assert.equal(await invalidClosed, 1008, 'invalid join attempts should not leave idle sockets open');
+
+  idle = new WebSocket(wsUrl, wsOptions);
+  await new Promise((resolve, reject) => { idle.once('open', resolve); idle.once('error', reject); });
+  const idleClosed = new Promise(resolve => idle.once('close', code => resolve(code)));
+  assert.equal(await idleClosed, 1008, 'connections that never join a room should be closed after the configured timeout');
 });
