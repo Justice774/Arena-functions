@@ -6,10 +6,14 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer, WebSocket } = require('ws');
 const { validatePresence, safePathname } = require('./protocol');
+const { AuthoritativeRoomManager } = require('./src/authoritative-rooms');
+const { AuthoritativeTransport } = require('./src/authoritative-transport');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, 'public');
 const rooms = new Map();
+const authoritativeManager = new AuthoritativeRoomManager();
+const authoritativeTransport = new AuthoritativeTransport(authoritativeManager);
 const MAX_PLAYERS = 8;
 const MAX_MESSAGE = 16 * 1024;
 const MAX_CONNECTIONS = 300;
@@ -91,7 +95,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 server.on('upgrade', (req, socket, head) => {
-  if (safePathname(req.url) !== '/ws') {
+  if (!['/ws', '/ws/v2'].includes(safePathname(req.url))) {
     socket.destroy(); return;
   }
   const origin = req.headers.origin;
@@ -106,16 +110,23 @@ server.on('upgrade', (req, socket, head) => {
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 });
 
-wss.on('connection', ws => {
+wss.on('connection', (ws, req) => {
   ws.messageBucket = { tokens: MESSAGE_BURST, updatedAt: Date.now() };
   ws.joinTimer = setTimeout(() => {
-    if (!ws.room && ws.readyState === WebSocket.OPEN) ws.close(1008, 'Join required');
+    if (!ws.room && !ws.authRoomId && ws.readyState === WebSocket.OPEN) ws.close(1008, 'Join required');
   }, UNJOINED_TIMEOUT_MS).unref();
   ws.clientId = crypto.randomUUID();
   ws.presence = {};
   ws.inputSeq = 0;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
+  if (safePathname(req.url) === '/ws/v2') {
+    ws.on('message', () => {
+      if (!consumeMessageToken(ws)) ws.close(1008, 'Rate limit exceeded');
+    });
+    authoritativeTransport.handle(ws);
+    return;
+  }
   ws.on('message', raw => {
     if (!consumeMessageToken(ws)) { ws.close(1008, 'Rate limit exceeded'); return; }
     let msg;
@@ -167,6 +178,10 @@ wss.on('connection', ws => {
   ws.on('close', () => { clearTimeout(ws.joinTimer); removeClient(ws); });
   ws.on('error', () => { clearTimeout(ws.joinTimer); removeClient(ws); });
 });
+
+setInterval(() => {
+  authoritativeTransport.advance(1 / 60, Date.now());
+}, 1000 / 60).unref();
 
 setInterval(() => {
   for (const ws of wss.clients) {
