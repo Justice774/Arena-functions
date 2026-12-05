@@ -1187,7 +1187,7 @@ function lobbyTick(){
     net.hostSeen=now;net.found=true;readHost(host.presence.g);
     const stalled=state==='play'&&trackHostSnapshot(host,now);
     if(stalled&&!net.hostStalled){net.hostStalled=true;say('Хост временно не отвечает. Матч приостановлен; ожидаю восстановления.');$('netStatus').textContent='Хост временно не отвечает. Матч приостановлен.';$('netStatus').hidden=false;}
-    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');$('netStatus').hidden=true;}
+    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');if(net.awaitingNextMatch){$('netStatus').textContent='Связь восстановлена. Ожидай следующего матча.';$('netStatus').hidden=false;}else $('netStatus').hidden=true;}
   }else if(now-net.hostSeen>(net.found?4000:7000)){
     const msg=net.found?'Хост вышел из игры.':'Команда с таким кодом не найдена. Проверь код и то, что хост в игре.';
     leaveTeam(msg);toMenu();
