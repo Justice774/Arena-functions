@@ -756,3 +756,63 @@ test('x² zone damage still obeys the central hostile-wall gate', () => {
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
 });
+
+test('√2 Q cage slows nearby fighters, then deals delayed area damage', () => {
+  const room = new MatchRoom({ id: 'room-root2-cage' });
+  const attacker = room.addPlayer({ id: 'root2', kind: 'root2', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 1, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.cages.length, 1);
+  for (let i = 0; i < 22; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.held > 0);
+  for (let i = 0; i < 45; i++) room.step(STEP_SECONDS, 500 + i * 16);
+  assert.ok(target.hp < target.maxHp - 20);
+  assert.equal(room.cages.length, 0);
+  assert.ok(room.events.some(event => event.type === 'cage_hit' && event.targetId === target.id));
+});
+
+test('√2 cage damage is blocked by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-root2-cage-wall' });
+  const attacker = room.addPlayer({ id: 'root2', kind: 'root2', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 1.5, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 66; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
+});
+
+test('sin Q emits three expanding rings, each hitting a fighter once', () => {
+  const room = new MatchRoom({ id: 'room-sin-rings' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.rings.length, 3);
+  for (let i = 0; i < 100; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(room.events.filter(event => event.type === 'ring_hit' && event.targetId === target.id).length, 3);
+  assert.ok(target.hp < target.maxHp - 25);
+  assert.equal(room.rings.length, 0);
+});
+
+test('sin ring hits cannot damage through a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-sin-ring-wall' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0.7, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 100; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
+});
