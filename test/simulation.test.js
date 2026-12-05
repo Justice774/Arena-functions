@@ -93,7 +93,7 @@ test('server damage gate lets the 1/x wall owner attack through their own barrie
   room.start();
   room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
-  assert.equal(target.hp, 80);
+  assert.equal(target.hp, 87);
 });
 
 test('server removes barriers after their authoritative lifetime expires', () => {
@@ -137,4 +137,53 @@ test('barrier expiry emits a removal event for connected clients', () => {
   room.step(STEP_SECONDS, 20);
   assert.equal(room.snapshot().walls.length, 0);
   assert.equal(room.events.some(event => event.type === 'barrier_remove'), true);
+});
+
+test('server fighter HP comes from the shared class rules', () => {
+  const room = new MatchRoom({ id: 'room-class-hp' });
+  assert.equal(room.addPlayer({ id: 'p1', kind: 'root2' }).maxHp, 120);
+  assert.equal(room.addPlayer({ id: 'p2', kind: 'abs' }).maxHp, 115);
+});
+
+test('server applies class damage multiplier and target guard in browser order', () => {
+  const room = new MatchRoom({ id: 'room-class-damage' });
+  const attacker = room.addPlayer({ id: 'attacker', kind: 'root2', x: 8, z: 8 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: -8, z: -8 });
+  target.guard = 1;
+  room.start();
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.ok(Math.abs(target.hp - 95.45) < 1e-10);
+});
+
+test('server applies the configured bot difficulty multiplier', () => {
+  const room = new MatchRoom({ id: 'room-bot-damage', difficulty: 0 });
+  const bot = room.addBot({ id: 'bot', kind: 'root2', x: 8, z: 8 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: -8, z: -8 });
+  room.start();
+  assert.equal(room.applyDamage({ attackerId: bot.id, targetId: target.id, amount: 20 }), true);
+  assert.ok(Math.abs(target.hp - 92.85) < 1e-10);
+});
+
+test('server preserves absorb healing before class damage multipliers', () => {
+  const room = new MatchRoom({ id: 'room-absorb' });
+  const attacker = room.addPlayer({ id: 'attacker', x: 8, z: 8 });
+  const target = room.addPlayer({ id: 'target', x: -8, z: -8 });
+  target.hp = 80;
+  target.absorb = 1;
+  room.start();
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
+  assert.equal(target.hp, 90);
+});
+
+test('server heals the attacker by 30 after a kill', () => {
+  const room = new MatchRoom({ id: 'room-kill-heal' });
+  const attacker = room.addPlayer({ id: 'attacker', x: 8, z: 8 });
+  const target = room.addPlayer({ id: 'target', x: -8, z: -8 });
+  attacker.hp = 50;
+  target.hp = 10;
+  room.start();
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.equal(target.alive, false);
+  assert.equal(attacker.kills, 1);
+  assert.equal(attacker.hp, 80);
 });
