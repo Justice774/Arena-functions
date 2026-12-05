@@ -657,3 +657,33 @@ test('√2 triangle is stopped by a hostile wall', () => {
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
 });
+
+test('|x| basic attack launches two piercing spear rays and damages a target', () => {
+  const room = new MatchRoom({ id: 'room-abs-spears' });
+  const attacker = room.addPlayer({ id: 'abs', kind: 'abs', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.projectiles.length, 2);
+  assert.ok(room.projectiles.every(projectile => projectile.type === 'spear' && projectile.bounce === 2));
+  for (let i = 0; i < 10; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp - 10);
+  assert.ok(room.events.filter(event => event.type === 'spear_hit' && event.targetId === target.id).length >= 1);
+});
+
+test('|x| spear rays bounce from a hostile wall instead of hitting through it', () => {
+  const room = new MatchRoom({ id: 'room-abs-spear-wall' });
+  const attacker = room.addPlayer({ id: 'abs', kind: 'abs', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 20; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'spear_hit'), false);
+  assert.ok(room.events.some(event => event.type === 'damage') === false);
+});
