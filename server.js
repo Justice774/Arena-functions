@@ -17,7 +17,7 @@ function send(ws, data) {
 }
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
-    .map(c => ({ id: c.clientId, presence: c.presence || {} }));
+    .map(c => ({ id: c.clientId, updatedAt: c.presenceUpdatedAt || 0, presence: c.presence || {} }));
 }
 function broadcastPeers(room) {
   const peers = snapshot(room);
@@ -107,6 +107,7 @@ wss.on('connection', ws => {
         return send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
       }
       ws.room = room;
+      ws.role = msg.role;
       room.clients.add(ws);
       send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room) });
       broadcastPeers(room);
@@ -117,9 +118,18 @@ wss.on('connection', ws => {
     if (!room) return;
     if (msg.type === 'presence' && msg.presence && typeof msg.presence === 'object') {
       // Only accept plain, bounded JSON presence objects.
-      const patch = msg.presence;
+      const incoming = msg.presence;
+      const patch = {};
+      for (const key of ['nick', 'kind', 'inp', 'g']) {
+        if (Object.prototype.hasOwnProperty.call(incoming, key)) patch[key] = incoming[key];
+      }
+      // A guest may submit controls, but only the room creator may publish
+      // authoritative match snapshots. Never trust a client-supplied host flag.
+      if (ws.role === 'host') { delete patch.inp; patch.host = true; }
+      else { delete patch.g; patch.host = false; }
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
+      ws.presenceUpdatedAt = Date.now();
       scheduleBroadcastPeers(room);
     } else if (msg.type === 'leave') {
       removeClient(ws);
