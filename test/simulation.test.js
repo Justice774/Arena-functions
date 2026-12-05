@@ -1,0 +1,58 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { MatchRoom, FixedStepRunner, validateInput, STEP_SECONDS } = require('../src/simulation');
+
+const input = (seq, patch = {}) => ({
+  seq, mx: 0, mz: 0, aimX: 0, aimZ: 10,
+  attack: false, skillQ: false, skillE: false, jump: false, ...patch
+});
+
+test('accepts only bounded, sequenced client controls', () => {
+  assert.equal(validateInput(input(1)), true);
+  assert.equal(validateInput(input(1, { mx: 2 })), false);
+  assert.equal(validateInput(input(1, { hp: 999 })), false);
+  assert.equal(validateInput(input(1, { aimX: Infinity })), false);
+  assert.equal(validateInput(input(1.5)), false);
+});
+
+test('room capacity is ten human players and bots have a separate cap', () => {
+  const room = new MatchRoom({ id: 'room-1' });
+  for (let i = 0; i < 10; i++) room.addPlayer({ id: 'p' + i, name: 'P' + i });
+  assert.throws(() => room.addPlayer({ id: 'p10', name: 'P10' }), /full/i);
+  for (let i = 0; i < 8; i++) room.addBot({ id: 'b' + i, name: 'Bot' + i });
+  assert.throws(() => room.addBot({ id: 'b8', name: 'Bot8' }), /limit/i);
+});
+
+test('client cannot write position or health; server derives movement', () => {
+  const room = new MatchRoom({ id: 'room-2' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  assert.equal(room.submitInput('p1', input(1, { mx: 1 }), 100), true);
+  assert.equal(room.submitInput('p1', input(1, { mx: 0 }), 101), false);
+  assert.equal(room.submitInput('p1', { ...input(2), x: 500, hp: 1 }, 102), false);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(fighter.x > 0);
+  assert.equal(fighter.hp, 100);
+});
+
+test('stale input becomes neutral after half a second', () => {
+  const room = new MatchRoom({ id: 'room-3' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  room.submitInput('p1', input(1, { mx: 1 }), 100);
+  room.step(STEP_SECONDS, 700);
+  assert.equal(fighter.x, 0);
+});
+
+test('fixed-step runner advances all rooms with bounded catch-up', () => {
+  const rooms = new Map();
+  const a = new MatchRoom({ id: 'a' }), b = new MatchRoom({ id: 'b' });
+  a.addPlayer({ id: 'a1' }); b.addPlayer({ id: 'b1' });
+  a.start(); b.start(); rooms.set(a.id, a); rooms.set(b.id, b);
+  const runner = new FixedStepRunner({ rooms, tickRate: 60, maxCatchUpTicks: 5 });
+  assert.equal(runner.advance(0.25, 1000), 5);
+  assert.equal(a.tick, 5);
+  assert.equal(b.tick, 5);
+  assert.ok(runner.droppedSeconds > 0);
+});
