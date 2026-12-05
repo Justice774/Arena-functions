@@ -1266,7 +1266,7 @@ function sendInput(){
 }
 // повторяем чужие атаки только для картинки: урон гость не считает
 function validReplayEvent(ev){
-  if(!Array.isArray(ev)||!Number.isSafeInteger(ev[0])||ev[0]<1||typeof ev[1]!=='string') return false;
+  if(!Array.isArray(ev)||!Number.isSafeInteger(ev[0])||ev[0]<1||ev[0]>1e9||typeof ev[1]!=='string') return false;
   const [seq,type,a,...rest]=ev;
   if(type==='h') return ev.length===4&&Number.isInteger(a)&&a>=0&&a<fighters.length&&Number.isFinite(rest[0])&&rest[0]>=0;
   if(type==='k') return ev.length===4&&Number.isInteger(a)&&a>=-1&&a<fighters.length&&Number.isInteger(rest[0])&&rest[0]>=0&&rest[0]<fighters.length;
