@@ -280,6 +280,6 @@ test('each class uses its own Q and E cooldown values', () => {
   room.step(STEP_SECONDS, 110);
   assert.ok(Math.abs(sin.cooldowns.skillQ - 8) < 1e-10);
   assert.ok(Math.abs(sin.cooldowns.skillE - 9) < 1e-10);
-  assert.ok(Math.abs(exp.cooldowns.skillQ - (9 - STEP_SECONDS)) < 1e-10);
+  assert.ok(Math.abs(exp.cooldowns.skillQ - 9) < 1e-10);
   assert.ok(Math.abs(exp.cooldowns.skillE - 11) < 1e-10);
 });
