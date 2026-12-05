@@ -1,0 +1,11 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { segmentBlockedByBarrier } = require('../src/arena-geometry');
+const wall = { x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6 };
+test('blocks a segment crossing the barrier', () => assert.equal(segmentBlockedByBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},wall), true));
+test('does not block a segment beyond either end', () => assert.equal(segmentBlockedByBarrier({x:-2,y:1,z:4},{x:2,y:1,z:4},wall), false));
+test('does not block a segment above the barrier', () => assert.equal(segmentBlockedByBarrier({x:-2,y:4,z:0},{x:2,y:4,z:0},wall), false));
+test('does not block a segment that does not cross the plane', () => assert.equal(segmentBlockedByBarrier({x:1,y:1,z:-2},{x:2,y:1,z:2},wall), false));
+test('supports non-unit wall normals', () => assert.equal(segmentBlockedByBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},{...wall,nx:5}), true));
+test('rejects malformed geometry without throwing', () => assert.equal(segmentBlockedByBarrier({x:0,y:0,z:0},{x:1,y:1,z:1},{...wall,nx:0,nz:0}), false));
