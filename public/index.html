@@ -20,6 +20,7 @@ select,.btn{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a43
 .btn.big{font-size:18px;background:#4658d8;border:0;padding:12px 38px}
 .hint{color:#8c95c0;text-align:center;max-width:640px}
 [hidden]{display:none!important}
+#netStatus{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:5;max-width:min(90vw,560px);padding:8px 14px;border:1px solid #d5a34a;background:#35270fdd;color:#ffe1a3;border-radius:10px;text-align:center;pointer-events:none}
 #score{position:fixed;top:10px;left:10px;background:#0009;padding:8px 12px;border-radius:10px;min-width:170px;pointer-events:none}
 #score div{display:flex;justify-content:space-between;gap:16px}
 #graphBox{position:fixed;top:10px;right:10px;background:#0009;border-radius:10px;padding:8px;pointer-events:none;text-align:center}
@@ -54,6 +55,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <body>
 <div id="labels"></div>
 <div id="hud" hidden>
+  <div id="netStatus" hidden></div>
   <div id="score"></div>
   <div id="graphBox"><canvas id="graph" width="360" height="220"></canvas><div id="graphText"></div></div>
   <div id="feed"></div>
@@ -1119,6 +1121,7 @@ async function enterTeam(role,code){
 }
 function leaveTeam(message){
   if(!net) return;
+  $('netStatus').hidden=true;
   clearInterval(net.timer);net.room.leave().catch(()=>{});net=null;
   $('mpJoin').hidden=false;$('lobby').hidden=true;$('settings').hidden=false;
   $('mpCreate').disabled=$('mpEnter').disabled=false;say(message||'Ты вышел из команды.');
@@ -1138,6 +1141,7 @@ function reconnectGuest(){
   current.reconnecting=true;
   current.reconnectDeadline=performance.now()+20000;
   say('Связь потеряна. Пытаюсь переподключиться…');
+  $('netStatus').textContent='Связь потеряна. Пытаюсь переподключиться…';$('netStatus').hidden=false;
   const attempt=async()=>{
     if(net!==current) return;
     if(performance.now()>current.reconnectDeadline){
@@ -1158,6 +1162,7 @@ function reconnectGuest(){
       current.hostSnapshotId=null;current.hostSnapshotV=null;current.hostStalled=false;
       room.presence({nick:myNick(),kind:chosen,host:false,inp:null,g:null}).catch(()=>{});
       say('Связь восстановлена. Ты вернулся в комнату; следующий матч начнётся автоматически.');
+      $('netStatus').textContent='Связь восстановлена. Ожидай следующего матча.';$('netStatus').hidden=false;
     }catch(e){
       if(net===current&&performance.now()<=current.reconnectDeadline) setTimeout(attempt,1000);
     }
@@ -1181,8 +1186,8 @@ function lobbyTick(){
   if(host){
     net.hostSeen=now;net.found=true;readHost(host.presence.g);
     const stalled=state==='play'&&trackHostSnapshot(host,now);
-    if(stalled&&!net.hostStalled){net.hostStalled=true;say('Хост временно не отвечает. Матч приостановлен; ожидаю восстановления.');}
-    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');}
+    if(stalled&&!net.hostStalled){net.hostStalled=true;say('Хост временно не отвечает. Матч приостановлен; ожидаю восстановления.');$('netStatus').textContent='Хост временно не отвечает. Матч приостановлен.';$('netStatus').hidden=false;}
+    else if(!stalled&&net.hostStalled){net.hostStalled=false;say('Связь с хостом восстановлена.');$('netStatus').hidden=true;}
   }else if(now-net.hostSeen>(net.found?4000:7000)){
     const msg=net.found?'Хост вышел из игры.':'Команда с таким кодом не найдена. Проверь код и то, что хост в игре.';
     leaveTeam(msg);toMenu();
@@ -1276,7 +1281,7 @@ function readHost(g){
   if(me<0){if(!net.awaitingNextMatch)say('Бой уже идёт. Дождись следующего.');return;}
   if(g.id!==net.matchId){
     if(g.o) return;
-    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;net.awaitingNextMatch=false;
+    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;net.awaitingNextMatch=false;$('netStatus').hidden=true;
     const roster=g.r.slice(0,8);
     startMatch(()=>{
       roster.forEach((r,i)=>{const f=addFighter(kindOf(r[1]),clean(r[2])||'Игрок',false);f.team=num(r[3]);if(i===me) player=f;});
