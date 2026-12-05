@@ -1101,7 +1101,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null};
   send({nick:myNick(),kind:chosen,host:role==='host',inp:null,g:null});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=role!=='host';
@@ -1229,6 +1229,11 @@ function clientStep(dt){
   sendInput();
 }
 function sendInput(){
+  // 30 Hz is enough for responsive movement and avoids flooding the relay
+  // on 60-144 Hz displays. The newest input always replaces the previous one.
+  const now=performance.now();
+  if(now-net.lastInputAt<33) return;
+  net.lastInputAt=now;
   const inp=localInput();
   if(inp.jump) net.count.j++;
   if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
