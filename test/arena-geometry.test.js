@@ -38,5 +38,5 @@ test('checks every hostile barrier but ignores the attacker own barrier', () => 
   assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[own],'attacker'), false);
   assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[own,hostile],'attacker'), true);
 });
-test('invalid barrier collections fail closed without throwing', () =>
+test('treats ownerless barriers as hostile when no attacker is supplied', () =>\n  assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[wall]), true));\ntest('invalid barrier collections fail closed without throwing', () =>
   assert.equal(segmentBlockedByAnyBarrier({x:0,y:0,z:0},{x:1,y:1,z:1},null), false));
