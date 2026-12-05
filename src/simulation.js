@@ -58,7 +58,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, respawnAt: null,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -78,6 +78,8 @@ class MatchRoom {
     this.fighters = new Map();
     this.blocks = createDefaultArenaBlocks();
     this.walls = [];
+    this.projectiles = [];
+    this.projectileSeq = 0;
     this.tick = 0;
     this.snapshotVersion = 0;
     this.elapsed = 0;
@@ -145,7 +147,9 @@ class MatchRoom {
     this.fighters.delete(playerId);
     const owned = this.walls.filter(wall => wall.owner === playerId);
     this.walls = this.walls.filter(wall => wall.owner !== playerId);
+    this.projectiles = this.projectiles.filter(projectile => projectile.owner !== playerId);
     for (const wall of owned) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: playerId, expiresAt: wall.expiresAt });
+    this.updateProjectiles(dt);
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
     return true;
   }
@@ -171,7 +175,7 @@ class MatchRoom {
     const attacker = this.fighters.get(attackerId);
     const target = this.fighters.get(targetId);
     if (this.status !== 'playing' || !attacker || !target || attacker === target ||
-        !attacker.alive || !target.alive || target.shield > 0 || !finite(amount, Number.EPSILON, 1000)) return false;
+        !target.alive || target.shield > 0 || !finite(amount, Number.EPSILON, 1000)) return false;
     const source = origin || { x: attacker.x, y: attacker.y + 1, z: attacker.z };
     const destination = { x: target.x, y: target.y + 1, z: target.z };
     if (![source.x, source.y, source.z].every(Number.isFinite) ||
@@ -211,6 +215,44 @@ class MatchRoom {
     return null;
   }
 
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const projectile = this.projectiles[i];
+      let remaining = projectile.speed * dt;
+      let done = false;
+      while (remaining > 0 && !done) {
+        const step = Math.min(0.3, remaining);
+        remaining -= step;
+        projectile.distance += step;
+        const x = projectile.x + Math.sin(projectile.angle) * projectile.distance;
+        const z = projectile.z + Math.cos(projectile.angle) * projectile.distance;
+        if (solidAt(x, projectile.y + 1, z, projectile.owner, this.blocks, this.walls)) { done = true; break; }
+        for (const target of this.fighters.values()) {
+          if (target.id === projectile.owner || !target.alive || target.shield > 0 ||
+              Math.abs(target.y - projectile.y) > 2.2 ||
+              Math.hypot(target.x - x, target.z - z) > projectile.width) continue;
+          const owner = this.fighters.get(projectile.owner);
+          if (owner) {
+            if (owner.lockId !== target.id && owner.keep <= 0) owner.x_ = 0;
+            owner.lockId = target.id;
+            owner.lockT = 0.65;
+            const rawDamage = 2 * Math.exp(0.28 * owner.x_);
+            this.applyDamage({
+              attackerId: owner.id, targetId: target.id, amount: rawDamage,
+              origin: { x: projectile.x, y: projectile.y + 1, z: projectile.z }
+            });
+            owner.x_ = Math.min(8, owner.x_ + 1);
+            this.events.push({ tick: this.tick, type: 'projectile_hit', projectileId: projectile.id, attackerId: owner.id, targetId: target.id, combo: owner.x_ });
+          }
+          done = true;
+          break;
+        }
+        if (projectile.distance >= projectile.maxDistance) done = true;
+      }
+      if (done) this.projectiles.splice(i, 1);
+    }
+  }
+
   attackInversePull(fighter) {
     const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
     const maxDistance = 11, width = 1.05, step = 0.3;
@@ -246,6 +288,10 @@ class MatchRoom {
     if (action.type === 'jump') return;
     if (action.type === 'attack') {
       if (fighter.kind === 'inv') this.attackInversePull(fighter);
+      if (fighter.kind === 'exp') this.projectiles.push({
+        id: ++this.projectileSeq, owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
+        angle: fighter.face, distance: 0.6, maxDistance: 9, speed: 28, width: 1.05
+      });
       return;
     }
     if (action.type === 'skillQ') {
@@ -307,7 +353,7 @@ class MatchRoom {
     Object.assign(fighter, {
       x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
       hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
-      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, face: Math.atan2(-best.x, -best.z),
+      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, face: Math.atan2(-best.x, -best.z),
       cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
       previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
       pendingActions: []
@@ -348,6 +394,8 @@ class MatchRoom {
       }
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
+      fighter.lockT = Math.max(0, fighter.lockT - dt);
+      if (fighter.lockT <= 0 && fighter.keep <= 0) { fighter.x_ = 0; fighter.lockId = null; }
       const input = fighter.input;
       // Stale input is fail-safe neutral: a backgrounded/disconnected client
       // cannot keep running or firing indefinitely.
@@ -443,6 +491,7 @@ class MatchRoom {
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
+      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, maxDistance: projectile.maxDistance })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
