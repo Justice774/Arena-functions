@@ -59,3 +59,32 @@ test('replay cursor recovers after an outlier ages out of the rolling event log'
   assert.equal(context.net.seen, 319);
   assert.equal(seenEvents.length, 1);
 });
+
+
+test('host stall discards queued guest edge inputs instead of firing them late', () => {
+  const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const match = html.match(/function remoteInput\(f\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'remoteInput function should exist');
+  let now = 1000;
+  const peer = { peer: 'guest-1', inputReceivedAt: 900, presence: {
+    inp: { m: 'm1', q: 4, e: 2, j: 7, mx: 0, mz: 0, a: 0, f: 0, x: 0, y: 0, z: 0 }
+  }};
+  const fighter = { remote: 'guest-1', x: 0, y: 0, z: 0, seen: { q: 0, e: 0, j: 0 } };
+  const context = {
+    net: { matchId: 'm1', hostStallUntil: 1300, room: { peers: () => [peer] } },
+    performance: { now: () => now },
+    num: value => Number.isFinite(+value) ? +value : 0
+  };
+  vm.runInNewContext(match[0], context);
+  const duringStall = context.remoteInput(fighter);
+  assert.equal(duringStall.q, false);
+  assert.equal(duringStall.e, false);
+  assert.equal(duringStall.jump, false);
+  assert.deepEqual(fighter.seen, { q: 4, e: 2, j: 7 });
+
+  now = 1400;
+  const afterStall = context.remoteInput(fighter);
+  assert.equal(afterStall.q, false);
+  assert.equal(afterStall.e, false);
+  assert.equal(afterStall.jump, false);
+});
