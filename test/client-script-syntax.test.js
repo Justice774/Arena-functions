@@ -137,6 +137,7 @@ test('guest reconnects to the room and waits for the next match', async () => {
   const match = html.match(/function reconnectGuest\(\)\{[\s\S]*?\n\}/);
   assert.ok(match, 'reconnectGuest helper should exist');
   const joined = [];
+  const status = { textContent: '', hidden: true };
   const room = {
     presence: patch => { joined.push(patch); return Promise.resolve(); },
     leave: () => Promise.resolve()
@@ -147,6 +148,7 @@ test('guest reconnects to the room and waits for the next match', async () => {
     touch: { x: 1, y: -1 }, aimPad: { active: true },
     rooms: { join: async (...args) => { joined.push(args); return room; } },
     performance: { now: () => 1000 },
+    $: () => status,
     say: () => {},
     myNick: () => 'Guest',
     chosen: 'root2',
@@ -168,6 +170,8 @@ test('guest reconnects to the room and waits for the next match', async () => {
   assert.equal(context.jumpPressed, false);
   assert.deepEqual(context.touch, { x: 0, y: 0 });
   assert.equal(context.aimPad.active, false);
+  assert.equal(status.hidden, false);
+  assert.match(status.textContent, /следующего матча/);
   assert.equal(joined[0][0], 'arena-abcde');
   assert.equal(joined[0][1], 'client');
   assert.equal(joined[1].host, false);
