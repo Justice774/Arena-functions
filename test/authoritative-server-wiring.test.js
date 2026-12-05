@@ -9,6 +9,7 @@ test('server exposes isolated v2 endpoint without removing legacy relay', () => 
   assert.match(server, /\['\/ws', '\/ws\/v2'\]/);
   assert.match(server, /safePathname\(req\.url\) === '\/ws\/v2'/);
   assert.match(server, /authoritativeTransport\.handle\(ws\)/);
-  assert.match(server, /authoritativeTransport\.advance\(1 \/ 60, Date\.now\(\)\)/);
+  assert.match(server, /performance\.now\(\)/);
+  assert.match(server, /authoritativeTransport\.advance\(elapsedSeconds, Date\.now\(\)\)/);
   assert.match(server, /msg\.type === 'presence'/);
 });
