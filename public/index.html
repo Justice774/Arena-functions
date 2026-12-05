@@ -1079,7 +1079,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
-        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN){if(!closeReason)closeReason='socket_closed';return true;}if(++ticksWithoutMessages>=25){closeReason='timeout';return true;}return false;},
+        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN){if(!closeReason)closeReason='socket_closed';return true;}if(++ticksWithoutMessages>=25){closeReason='timeout';closed=true;try{ws.close();}catch{}return true;}return false;},
         closeReason(){return closeReason;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
