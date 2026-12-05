@@ -1171,8 +1171,14 @@ function discardRemoteEdges(f){
 function remoteInput(f){
   const p=net.room.peers().find(q=>q.peer===f.remote),i=(p&&p.presence.inp)||null;
   const idle={mx:0,mz:0,aiming:false,fire:false,jump:false,aim:{x:f.x,y:f.y,z:f.z}};
-  // If a backgrounded tab stops sending input, release its last held controls.
-  if(!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600) return idle;
+  // A stale or mismatched input releases held controls and consumes pending
+  // edge counters, so a key pressed just before tab suspension cannot fire
+  // unexpectedly when the guest returns.
+  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600;
+  if(stale){
+    if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+    return idle;
+  }
   const out={mx:num(i.mx,1),mz:num(i.mz,1),aiming:!!i.a,fire:!!i.f,aim:{x:num(i.x,40),y:num(i.y,10),z:num(i.z,40)}};
   for(const [k,name] of [['q','q'],['e','e'],['j','jump']]){out[name]=num(i[k])>f.seen[k];f.seen[k]=num(i[k]);}
   return out;
