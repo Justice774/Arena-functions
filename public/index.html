@@ -1043,7 +1043,7 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0;
+      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0,closeReason=null;
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
@@ -1058,9 +1058,9 @@ function makePeerRooms(){
           selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
         }else if(msg.type==='peers'){const old=new Map(peerList.map(p=>[p.id,p]));peerList=(msg.peers||[]).map(p=>{const prev=old.get(p.id);return {...p,inputReceivedAt:!prev||prev.inputSeq!==p.inputSeq?performance.now():prev.inputReceivedAt};});}
         else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
-        else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
+        else if(msg.type==='room_closed'){closed=true;closeReason='host_left';peerList=[];say('Хост завершил игру.');}
       });
-      ws.addEventListener('close',()=>{closed=true;peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
+      ws.addEventListener('close',()=>{closed=true;if(!closeReason)closeReason='socket_closed';peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
       ws.addEventListener('error',()=>{if(!joined)settle(false,new Error('Ошибка соединения с сервером'));});
       await ready;
       const self={peer:selfId,presence:ownPresence,sameTab:true,kind:'player'};
@@ -1075,7 +1075,8 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
-        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN)return true;return ++ticksWithoutMessages>=25;},
+        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN){if(!closeReason)closeReason='socket_closed';return true;}if(++ticksWithoutMessages>=25){closeReason='timeout';return true;}return false;},
+        closeReason(){return closeReason;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
@@ -1159,8 +1160,8 @@ function reconnectGuest(){
 function lobbyTick(){
   if(!net) return;
   if(net.room.isClosed()){
-    if(net.role==='client'){reconnectGuest();return;}
-    leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
+    if(net.role==='client'&&net.room.closeReason()!=='host_left'){reconnectGuest();return;}
+    leaveTeam(net.role==='client'?'Хост завершил игру. Подключись к комнате заново, когда он создаст новую.':'Соединение с сервером потеряно. Матч остановлен.');
     toMenu();
     return;
   }
