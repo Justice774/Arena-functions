@@ -56,7 +56,8 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
 
   let host;
   let guest;
-  t.after(() => { host?.close(); guest?.close(); });
+  let invalid;
+  t.after(() => { host?.close(); guest?.close(); invalid?.close(); });
 
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
@@ -121,4 +122,13 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
     guest.send(JSON.stringify({ type: 'presence', presence: { nick: 'Guest', kind: 'root2' } }));
   }
   assert.equal(await guestClosed, 1008, 'excessive message rates should close the client connection');
+
+  invalid = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    invalid.once('open', resolve);
+    invalid.once('error', reject);
+  });
+  const invalidClosed = new Promise(resolve => invalid.once('close', code => resolve(code)));
+  invalid.send(JSON.stringify({ type: 'join', room: 'not-a-room', role: 'client' }));
+  assert.equal(await invalidClosed, 1008, 'invalid join attempts should not leave idle sockets open');
 });
