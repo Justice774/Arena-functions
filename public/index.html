@@ -1176,7 +1176,13 @@ function remoteInput(f){
   // unexpectedly when the guest returns.
   const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600;
   if(stale){
+    f.inputWasStale=true;
     if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+    return idle;
+  }
+  if(f.inputWasStale){
+    f.inputWasStale=false;
+    f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);
     return idle;
   }
   const out={mx:num(i.mx,1),mz:num(i.mz,1),aiming:!!i.a,fire:!!i.f,aim:{x:num(i.x,40),y:num(i.y,10),z:num(i.z,40)}};
