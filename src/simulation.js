@@ -58,7 +58,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, respawnAt: null,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -231,7 +231,10 @@ class MatchRoom {
               Math.abs(target.y - projectile.y) > 2.2 ||
               Math.hypot(target.x - x, target.z - z) > projectile.width) continue;
           const owner = this.fighters.get(projectile.owner);
-          if (owner) {
+          if (owner && projectile.type === 'infect') {
+            target.sick = { ownerId: owner.id, n: 0, t: 0.3, child: false };
+            this.events.push({ tick: this.tick, type: 'infection', projectileId: projectile.id, attackerId: owner.id, targetId: target.id });
+          } else if (owner) {
             if (owner.lockId !== target.id && owner.keep <= 0) owner.x_ = 0;
             owner.lockId = target.id;
             owner.lockT = 0.65;
@@ -288,7 +291,7 @@ class MatchRoom {
     if (action.type === 'attack') {
       if (fighter.kind === 'inv') this.attackInversePull(fighter);
       if (fighter.kind === 'exp') this.projectiles.push({
-        id: ++this.projectileSeq, owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
+        id: ++this.projectileSeq, type: 'heat', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
         angle: fighter.face, distance: 0.6, maxDistance: 9, speed: 28, width: 1.05
       });
       return;
@@ -303,6 +306,10 @@ class MatchRoom {
       } else if (fighter.kind === 'sq') {
         const point = this.reachablePoint(fighter, 13) || { x: fighter.x, y: fighter.y, z: fighter.z };
         fighter.leap = { x0: fighter.x, y0: fighter.y, z0: fighter.z, x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8 };
+      } else if (fighter.kind === 'exp') {
+        this.projectiles.push({ id: ++this.projectileSeq, type: 'infect', owner: fighter.id,
+          x: fighter.x, y: fighter.y, z: fighter.z, angle: fighter.face,
+          distance: 0.6, maxDistance: 11, speed: 18, width: 1.1 });
       } else if (fighter.kind === 'abs') {
         fighter.absorb = 1.5;
         this.events.push({ tick: this.tick, type: 'status', playerId: fighter.id, status: 'absorb', duration: 1.5 });
@@ -352,7 +359,7 @@ class MatchRoom {
     Object.assign(fighter, {
       x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
       hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
-      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, face: Math.atan2(-best.x, -best.z),
+      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, face: Math.atan2(-best.x, -best.z),
       cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
       previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
       pendingActions: []
@@ -395,6 +402,31 @@ class MatchRoom {
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       fighter.lockT = Math.max(0, fighter.lockT - dt);
       if (fighter.lockT <= 0 && fighter.keep <= 0) { fighter.x_ = 0; fighter.lockId = null; }
+      if (fighter.sick) {
+        const infection = fighter.sick;
+        infection.t -= dt;
+        if (infection.t <= 0) {
+          infection.t = 0.7;
+          const source = this.fighters.get(infection.ownerId);
+          if (!source) fighter.sick = null;
+          else {
+            const rawDamage = 4 * (2 ** infection.n);
+            this.applyDamage({ attackerId: source.id, targetId: fighter.id, amount: rawDamage });
+            this.events.push({ tick: this.tick, type: 'infection_pulse', attackerId: source.id, targetId: fighter.id, pulse: infection.n + 1, damage: rawDamage });
+            infection.n++;
+            if (infection.n === 2 && !infection.child) {
+              for (const other of this.fighters.values()) {
+                if (other === fighter || !other.alive || other.sick ||
+                    Math.hypot(other.x - fighter.x, other.z - fighter.z) >= 4) continue;
+                other.sick = { ownerId: source.id, n: 0, t: 0.5, child: true };
+                this.events.push({ tick: this.tick, type: 'infection_spread', attackerId: source.id, fromId: fighter.id, targetId: other.id });
+              }
+            }
+            if (infection.n >= 3) fighter.sick = null;
+          }
+        }
+        if (!fighter.alive) continue;
+      }
       const input = fighter.input;
       // Stale input is fail-safe neutral: a backgrounded/disconnected client
       // cannot keep running or firing indefinitely.
@@ -491,13 +523,13 @@ class MatchRoom {
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
-      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, maxDistance: projectile.maxDistance })),
+      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, maxDistance: projectile.maxDistance })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
         alive: f.alive, kills: f.kills, deaths: f.deaths, shield: f.shield,
-        guard: f.guard, absorb: f.absorb, boost: f.boost, keep: f.keep, echo: f.echo, squared: f.squared,
+        guard: f.guard, absorb: f.absorb, boost: f.boost, keep: f.keep, echo: f.echo, squared: f.squared, sick: f.sick ? { ownerId: f.sick.ownerId, n: f.sick.n, t: f.sick.t, child: f.sick.child } : null,
         leap: f.leap ? { t: f.leap.t, T: f.leap.T } : null, dash: f.dash ? { t: f.dash.t, dur: f.dash.dur } : null,
         respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
