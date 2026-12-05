@@ -70,3 +70,11 @@ test('accepts valid host action, hit, and kill event tuple shapes', () => {
     e: [[1, 'a', 0, 0, 1, 2, 3, 0, 0, 0, 0], [2, 'h', 1, 12], [3, 'k', 0, 1]] };
   assert.deepEqual(validatePresence({ g: game }, 'host').g, game);
 });
+
+test('rejects replay event sequence numbers outside the match safety bound', () => {
+  const base = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
+    r: [['host', 'root2', 'Host', 0]], f: [Array(17).fill(0)], e: [] };
+  assert.ok(validatePresence({ g: { ...base, e: [[1e9, 'h', 0, 1]] } }, 'host'));
+  assert.equal(validatePresence({ g: { ...base, e: [[1e9 + 1, 'h', 0, 1]] } }, 'host'), null);
+  assert.equal(validatePresence({ g: { ...base, e: [[Number.MAX_SAFE_INTEGER, 'h', 0, 1]] } }, 'host'), null);
+});
