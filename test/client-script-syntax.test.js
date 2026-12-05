@@ -142,7 +142,9 @@ test('guest reconnects to the room and waits for the next match', async () => {
     leave: () => Promise.resolve()
   };
   const context = {
-    net: { role: 'client', code: 'ABCDE', reconnecting: false, game: { id: 'old' }, applied: {} },
+    net: { role: 'client', code: 'ABCDE', reconnecting: false, count: { q: 7, e: 4, j: 3 }, game: { id: 'old' }, applied: {} },
+    keys: { KeyQ: true, Space: true }, firing: true, jumpPressed: true,
+    touch: { x: 1, y: -1 }, aimPad: { active: true },
     rooms: { join: async (...args) => { joined.push(args); return room; } },
     performance: { now: () => 1000 },
     say: () => {},
@@ -158,6 +160,12 @@ test('guest reconnects to the room and waits for the next match', async () => {
   assert.equal(context.net.awaitingNextMatch, true);
   assert.equal(context.net.game, null);
   assert.equal(context.net.matchId, null);
+  assert.deepEqual(context.net.count, { q: 0, e: 0, j: 0 });
+  assert.deepEqual(context.keys, { KeyQ: false, Space: false });
+  assert.equal(context.firing, false);
+  assert.equal(context.jumpPressed, false);
+  assert.deepEqual(context.touch, { x: 0, y: 0 });
+  assert.equal(context.aimPad.active, false);
   assert.equal(joined[0][0], 'arena-abcde');
   assert.equal(joined[0][1], 'client');
   assert.equal(joined[1].host, false);
