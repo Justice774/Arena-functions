@@ -91,7 +91,8 @@ function validatePresence(incoming, role) {
     } else if (key === 'inp') {
       if (value === null) continue;
       if (role !== 'client' || !validInput(value)) return null;
-      // Clamp aim coordinates rather than rejecting the entire control packet.\n      patch.inp = { ...value, x: Math.max(-100, Math.min(100, value.x)), y: Math.max(-20, Math.min(20, value.y)), z: Math.max(-100, Math.min(100, value.z)) };
+      // Clamp aim coordinates rather than rejecting the entire control packet.
+      patch.inp = { ...value, x: Math.max(-100, Math.min(100, value.x)), y: Math.max(-20, Math.min(20, value.y)), z: Math.max(-100, Math.min(100, value.z)) };
     } else if (key === 'g') {
       if (value === null) continue;
       if (role !== 'host' || !validGame(value)) return null;
