@@ -47,7 +47,7 @@ function validInput(input) {
   for (const key of Object.keys(input)) if (!INPUT_KEYS.has(key)) return false;
   if (typeof input.m !== 'string' || input.m.length > 64) return false;
   for (const key of ['mx', 'mz']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 2) return false;
-  for (const key of ['x', 'y', 'z']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 100) return false;
+  for (const key of ['x', 'y', 'z']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 10000) return false;
   for (const key of ['a', 'f']) if (![0, 1, false, true].includes(input[key])) return false;
   for (const key of ['q', 'e', 'j']) if (!Number.isSafeInteger(input[key]) || input[key] < 0 || input[key] > 1e9) return false;
   return true;
@@ -91,7 +91,7 @@ function validatePresence(incoming, role) {
     } else if (key === 'inp') {
       if (value === null) continue;
       if (role !== 'client' || !validInput(value)) return null;
-      patch.inp = value;
+      // Clamp aim coordinates rather than rejecting the entire control packet.\n      patch.inp = { ...value, x: Math.max(-100, Math.min(100, value.x)), y: Math.max(-20, Math.min(20, value.y)), z: Math.max(-100, Math.min(100, value.z)) };
     } else if (key === 'g') {
       if (value === null) continue;
       if (role !== 'host' || !validGame(value)) return null;
