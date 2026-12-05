@@ -110,7 +110,10 @@ class MatchRoom {
     const fighter = this.fighters.get(playerId);
     if (!fighter || fighter.bot) return false;
     this.fighters.delete(playerId);
+    const owned = this.walls.filter(wall => wall.owner === playerId);
     this.walls = this.walls.filter(wall => wall.owner !== playerId);
+    for (const wall of owned) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: playerId, expiresAt: wall.expiresAt });
+    if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
     return true;
   }
 
@@ -126,6 +129,8 @@ class MatchRoom {
       expiresAt: this.elapsed + duration
     };
     this.walls.push(barrier);
+    this.events.push({ tick: this.tick, type: 'barrier_add', barrier: { ...barrier } });
+    if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
     return barrier;
   }
 
@@ -154,7 +159,9 @@ class MatchRoom {
     if (!finite(dt, Number.EPSILON, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
     this.tick++;
     this.elapsed += dt;
+    const expiredWalls = this.walls.filter(wall => this.elapsed >= wall.expiresAt);
     this.walls = this.walls.filter(wall => this.elapsed < wall.expiresAt);
+    for (const wall of expiredWalls) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: wall.owner, expiresAt: wall.expiresAt });
     for (const fighter of this.fighters.values()) {
       if (fighter.bot || !fighter.alive) continue;
       const input = fighter.input;
@@ -189,6 +196,7 @@ class MatchRoom {
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed,
+      walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
