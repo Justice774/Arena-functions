@@ -102,6 +102,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
+<script src="/arena-geometry.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -293,6 +294,10 @@ function floatText(x,y,z,s,color){
 function hurt(t,amount,from,note){
   if(!t.alive||t.shield>0||(net&&net.role==='client')) return false;
   if(from&&!foe(from,t)) return false;
+  // Central damage gate: every hostile damaging effect must pass through the
+  // same finite 1/x barrier check, regardless of its visual/effect type.
+  if(from&&window.ArenaGeometry&&window.ArenaGeometry.segmentBlockedByAnyBarrier(
+    {x:from.x,y:from.y+1,z:from.z},{x:t.x,y:t.y+1,z:t.z},walls,from)) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
   if(t.absorb>0){ // |−n| = n
     t.hp=Math.min(t.d.hp,t.hp+amount*.5);floatText(t.x,t.y+2.2,t.z,'+'+Math.round(amount*.5),'#5ee68a');return false;}
