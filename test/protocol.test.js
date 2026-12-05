@@ -44,3 +44,10 @@ test('accepts initial presence placeholders without treating them as live input'
   assert.deepEqual(validatePresence({ nick: 'Host', kind: 'root2', inp: null, g: null }, 'host'),
     { nick: 'Host', kind: 'root2', host: true });
 });
+
+test('clamps out-of-range aim coordinates without dropping valid input', () => {
+  const input = { m: 'match-1', mx: 0, mz: 0, a: 1, f: 1,
+    x: 116, y: -35, z: -140, q: 0, e: 0, j: 0 };
+  const result = validatePresence({ inp: input }, 'client');
+  assert.deepEqual(result.inp, { ...input, x: 100, y: -20, z: -100 });
+});
