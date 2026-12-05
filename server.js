@@ -16,7 +16,8 @@ const MAX_CONNECTIONS = 300;
 const MAX_ROOMS = 200;
 const MESSAGE_RATE_PER_SECOND = 60;
 const MESSAGE_BURST = 120;
-const UNJOINED_TIMEOUT_MS = 10000;
+const UNJOINED_TIMEOUT_MS = Math.max(100, Number(process.env.UNJOINED_TIMEOUT_MS || 10000));
+const ALLOWED_ORIGINS = new Set((process.env.ALLOWED_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean));
 
 function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -91,6 +92,11 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
 server.on('upgrade', (req, socket, head) => {
   if (safePathname(req.url) !== '/ws') {
+    socket.destroy(); return;
+  }
+  const origin = req.headers.origin;
+  if (ALLOWED_ORIGINS.size && (!origin || !ALLOWED_ORIGINS.has(origin))) {
+    socket.write('HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\n\\r\\n');
     socket.destroy(); return;
   }
   if (wss.clients.size >= MAX_CONNECTIONS) {
