@@ -26,6 +26,7 @@ test('replay cursor recovers after a high outlier followed by normal events', ()
   const context = {
     net: { seen: 0, lastReplaySnapshotSeq: 0 },
     fighters: [{}],
+    player: null,
     validReplayEvent: ev => Array.isArray(ev) && ev.length === 4 &&
       Number.isSafeInteger(ev[0]) && ev[0] >= 1 && ev[0] <= 1e9 &&
       ev[1] === 'h' && ev[2] === 0 && Number.isFinite(ev[3]),
@@ -48,6 +49,7 @@ test('replay cursor recovers after an outlier ages out of the rolling event log'
   const context = {
     net: { seen: 1e9, lastReplaySnapshotSeq: 1 },
     fighters: [{}],
+    player: null,
     validReplayEvent: ev => Array.isArray(ev) && ev.length === 4 &&
       Number.isSafeInteger(ev[0]) && ev[0] >= 1 && ev[0] <= 1e9 &&
       ev[1] === 'h' && ev[2] === 0 && Number.isFinite(ev[3]),
