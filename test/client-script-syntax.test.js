@@ -24,7 +24,7 @@ test('replay cursor recovers after a high outlier followed by normal events', ()
   assert.ok(match, 'replay function should exist');
   const seenEvents = [];
   const context = {
-    net: { seen: 0, lastReplaySnapshotSeq: 0 },
+    net: { seen: 0, lastReplaySnapshotSeq: 0, lastReplayRestartSignature: null },
     fighters: [{}],
     player: null,
     validReplayEvent: ev => Array.isArray(ev) && ev.length === 4 &&
@@ -39,6 +39,9 @@ test('replay cursor recovers after a high outlier followed by normal events', ()
   context.replay([[1e9, 'h', 0, 1], [318, 'h', 0, 2]], 2);
   assert.equal(context.net.seen, 318);
   assert.equal(seenEvents.length, 2, 'the normal event after the outlier should replay');
+  context.replay([[1e9, 'h', 0, 1], [318, 'h', 0, 2], [319, 'h', 0, 3]], 3);
+  assert.equal(context.net.seen, 319);
+  assert.equal(seenEvents.length, 3, 'a persistent outlier must not cause duplicate replay');
 });
 
 test('replay cursor recovers after an outlier ages out of the rolling event log', () => {
@@ -47,7 +50,7 @@ test('replay cursor recovers after an outlier ages out of the rolling event log'
   assert.ok(match, 'replay function should exist');
   const seenEvents = [];
   const context = {
-    net: { seen: 1e9, lastReplaySnapshotSeq: 1 },
+    net: { seen: 1e9, lastReplaySnapshotSeq: 1, lastReplayRestartSignature: null },
     fighters: [{}],
     player: null,
     validReplayEvent: ev => Array.isArray(ev) && ev.length === 4 &&
