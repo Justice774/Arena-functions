@@ -3,7 +3,7 @@
 // Server-owned, deterministic match core. Network adapters only submit validated
 // input; clients never submit positions, health, kills, or collision outcomes.
 const { stepGroundMovement, stepLeap } = require('./movement');
-const { createDefaultArenaBlocks, groundAt, blocked } = require('./arena-world');
+const { createDefaultArenaBlocks, groundAt, blocked, solidAt } = require('./arena-world');
 const { segmentBlockedByAnyBarrier } = require('./arena-geometry');
 const { CLASS_RULES, classRules, damageFor } = require('./combat');
 
@@ -211,8 +211,43 @@ class MatchRoom {
     return null;
   }
 
+  attackInversePull(fighter) {
+    const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
+    const maxDistance = 11, width = 1.05, step = 0.3;
+    for (let distance = 0.6; distance <= maxDistance; distance += step) {
+      const x = fighter.x + nx * distance, z = fighter.z + nz * distance;
+      if (solidAt(x, fighter.y + 1, z, fighter.id, this.blocks, this.walls)) return false;
+      for (const target of this.fighters.values()) {
+        if (target === fighter || !target.alive || target.shield > 0 ||
+            Math.abs(target.y - fighter.y) > 2.2 ||
+            Math.hypot(target.x - x, target.z - z) > width) continue;
+        const actualDistance = Math.max(1, Math.hypot(target.x - fighter.x, target.z - fighter.z));
+        const rawDamage = Math.max(7, Math.min(28, 70 / actualDistance));
+        const hit = this.applyDamage({
+          attackerId: fighter.id, targetId: target.id, amount: rawDamage,
+          origin: { x: fighter.x, y: fighter.y + 1, z: fighter.z }
+        });
+        if (hit && target.alive) {
+          const pullDistance = Math.min(2.2, Math.max(0, actualDistance - 1.6));
+          const pullX = target.x - (target.x - fighter.x) / actualDistance * pullDistance;
+          const pullZ = target.z - (target.z - fighter.z) / actualDistance * pullDistance;
+          if (!blocked(pullX, pullZ, target.y, 0.55, this.blocks, this.walls)) {
+            target.x = pullX; target.z = pullZ;
+          }
+        }
+        this.events.push({ tick: this.tick, type: 'pull_hit', attackerId: fighter.id, targetId: target.id, distance: actualDistance });
+        return true;
+      }
+    }
+    return false;
+  }
+
   executeAction(fighter, action) {
-    if (action.type === 'jump' || action.type === 'attack') return;
+    if (action.type === 'jump') return;
+    if (action.type === 'attack') {
+      if (fighter.kind === 'inv') this.attackInversePull(fighter);
+      return;
+    }
     if (action.type === 'skillQ') {
       if (fighter.kind === 'inv') {
         const point = this.reachablePoint(fighter, 11);
