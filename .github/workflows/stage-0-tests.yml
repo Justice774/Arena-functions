@@ -2,9 +2,9 @@ name: Stage 0 protocol tests
 
 on:
   pull_request:
-    branches: [main, fix/server-authoritative-multiplayer]
+    branches: [main, fix/server-authoritative-multiplayer, 'architecture/**', 'gameplay/**']
   push:
-    branches: [fix/stage-0-stability, fix/stage-1-host-stall, fix/stage-2-guest-latency]
+    branches: [fix/stage-0-stability, fix/stage-1-host-stall, fix/stage-2-guest-latency, 'architecture/**', 'gameplay/**']
 
 permissions:
   contents: read

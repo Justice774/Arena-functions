@@ -56,3 +56,85 @@ test('fixed-step runner advances all rooms with bounded catch-up', () => {
   assert.equal(b.tick, 5);
   assert.ok(runner.droppedSeconds > 0);
 });
+
+test('server uses the original arena platform heights and starts fighters on the surface', () => {
+  const room = new MatchRoom({ id: 'room-platform' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player', x: 0, z: 0 });
+  assert.equal(fighter.y, 2.4);
+  assert.equal(fighter.grounded, true);
+});
+
+test('a held jump input produces one jump edge instead of auto-bunny-hopping', () => {
+  const room = new MatchRoom({ id: 'room-jump' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player', x: 8, z: 8 });
+  room.start();
+  room.submitInput('p1', input(1, { jump: true }), 100);
+  room.step(STEP_SECONDS, 110);
+  const firstVy = fighter.vy;
+  room.step(STEP_SECONDS, 127);
+  assert.ok(firstVy > 0);
+  assert.equal(fighter.vy, firstVy - 24 * STEP_SECONDS);
+});
+
+test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
+  const room = new MatchRoom({ id: 'room-wall-hit' });
+  const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
+  room.start();
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
+  assert.equal(target.hp, 100);
+});
+
+test('server damage gate lets the 1/x wall owner attack through their own barrier', () => {
+  const room = new MatchRoom({ id: 'room-wall-owner' });
+  const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
+  room.start();
+  room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.equal(target.hp, 80);
+});
+
+test('server removes barriers after their authoritative lifetime expires', () => {
+  const room = new MatchRoom({ id: 'room-wall-expiry' });
+  const owner = room.addPlayer({ id: 'owner' });
+  room.start();
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0, duration: 0.02 });
+  room.step(STEP_SECONDS, 20);
+  assert.equal(room.walls.length, 1);
+  room.step(STEP_SECONDS, 40);
+  assert.equal(room.walls.length, 0);
+});
+
+test('removing a player also removes barriers they own', () => {
+  const room = new MatchRoom({ id: 'room-wall-owner-leave' });
+  const owner = room.addPlayer({ id: 'owner' });
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0 });
+  assert.equal(room.walls.length, 1);
+  assert.equal(room.removePlayer(owner.id), true);
+  assert.equal(room.walls.length, 0);
+});
+
+test('snapshots publish active barrier geometry and expiry', () => {
+  const room = new MatchRoom({ id: 'room-wall-snapshot' });
+  const owner = room.addPlayer({ id: 'owner', x: 8, z: 8 });
+  room.start();
+  const wall = room.addBarrier({ ownerId: owner.id, x: 0, z: 0, nx: 1, nz: 0 });
+  const snapshot = room.snapshot();
+  assert.equal(snapshot.walls.length, 1);
+  assert.equal(snapshot.walls[0].owner, owner.id);
+  assert.equal(snapshot.walls[0].h, owner.y + 2.6);
+  assert.equal(snapshot.events.some(event => event.type === 'barrier_add'), true);
+  assert.equal(wall.expiresAt, 4);
+});
+
+test('barrier expiry emits a removal event for connected clients', () => {
+  const room = new MatchRoom({ id: 'room-wall-expiry-event' });
+  const owner = room.addPlayer({ id: 'owner', x: 8, z: 8 });
+  room.start();
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0, duration: 0.01 });
+  room.step(STEP_SECONDS, 20);
+  assert.equal(room.snapshot().walls.length, 0);
+  assert.equal(room.events.some(event => event.type === 'barrier_remove'), true);
+});

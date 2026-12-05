@@ -2,6 +2,10 @@
 
 // Server-owned, deterministic match core. Network adapters only submit validated
 // input; clients never submit positions, health, kills, or collision outcomes.
+const { stepGroundMovement } = require('./movement');
+const { createDefaultArenaBlocks, groundAt, blocked } = require('./arena-world');
+const { segmentBlockedByAnyBarrier } = require('./arena-geometry');
+
 const TICK_RATE = 60;
 const STEP_SECONDS = 1 / TICK_RATE;
 const MAX_FRAME_SECONDS = 0.25;
@@ -10,8 +14,6 @@ const MAX_HUMAN_PLAYERS = 10;
 const MAX_BOTS = 8;
 const ARENA_HALF_SIZE = 23.4;
 const PLAYER_SPEED = 7.2;
-const JUMP_SPEED = 9.5;
-const GRAVITY = 24;
 const MAX_INPUT_SEQ = 1e9;
 
 function finite(value, min, max) {
@@ -49,6 +51,8 @@ class MatchRoom {
     this.seed = Number.isSafeInteger(seed) ? seed >>> 0 : 1;
     this.maxPlayers = maxPlayers;
     this.fighters = new Map();
+    this.blocks = createDefaultArenaBlocks();
+    this.walls = [];
     this.tick = 0;
     this.snapshotVersion = 0;
     this.elapsed = 0;
@@ -62,6 +66,8 @@ class MatchRoom {
     const humans = [...this.fighters.values()].filter(f => !f.bot).length;
     if (humans >= this.maxPlayers) throw new Error('Room is full');
     const fighter = makeFighter({ id, name, kind, x, z });
+    fighter.y = groundAt(fighter.x, fighter.z, 0.55, 10, this.blocks);
+    fighter.grounded = true;
     this.fighters.set(id, fighter);
     return fighter;
   }
@@ -72,6 +78,8 @@ class MatchRoom {
     if (bots >= MAX_BOTS) throw new Error('Bot limit reached');
     if (this.fighters.has(id)) throw new Error('Fighter already exists');
     const fighter = makeFighter({ id, name, kind, bot: true, x, z });
+    fighter.y = groundAt(fighter.x, fighter.z, 0.55, 10, this.blocks);
+    fighter.grounded = true;
     this.fighters.set(id, fighter);
     return fighter;
   }
@@ -102,6 +110,47 @@ class MatchRoom {
     const fighter = this.fighters.get(playerId);
     if (!fighter || fighter.bot) return false;
     this.fighters.delete(playerId);
+    const owned = this.walls.filter(wall => wall.owner === playerId);
+    this.walls = this.walls.filter(wall => wall.owner !== playerId);
+    for (const wall of owned) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: playerId, expiresAt: wall.expiresAt });
+    if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
+    return true;
+  }
+
+  addBarrier({ ownerId, x, z, nx, nz, half = 3, height = 2.6, baseY = 0, duration = 4 }) {
+    if (!this.fighters.has(ownerId) ||
+        ![x, z, nx, nz, half, height, baseY, duration].every(Number.isFinite) ||
+        Math.hypot(nx, nz) < 1e-9 || half <= 0 || half > 20 ||
+        height <= 0 || height > 20 || ownerId === undefined || duration <= 0 || duration > 30) {
+      throw new TypeError('Invalid barrier geometry or owner');
+    }
+    const barrier = {
+      owner: ownerId, x, z, nx, nz, half, h: this.fighters.get(ownerId).y + height, baseY,
+      expiresAt: this.elapsed + duration
+    };
+    this.walls.push(barrier);
+    this.events.push({ tick: this.tick, type: 'barrier_add', barrier: { ...barrier } });
+    if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
+    return barrier;
+  }
+
+  applyDamage({ attackerId, targetId, amount, origin }) {
+    const attacker = this.fighters.get(attackerId);
+    const target = this.fighters.get(targetId);
+    if (this.status !== 'playing' || !attacker || !target || attacker === target ||
+        !attacker.alive || !target.alive || !finite(amount, Number.EPSILON, 1000)) return false;
+    const source = origin || { x: attacker.x, y: attacker.y + 1, z: attacker.z };
+    const destination = { x: target.x, y: target.y + 1, z: target.z };
+    if (![source.x, source.y, source.z].every(Number.isFinite) ||
+        segmentBlockedByAnyBarrier(source, destination, this.walls, attackerId)) return false;
+    target.hp = Math.max(0, target.hp - amount);
+    this.events.push({ tick: this.tick, type: 'damage', attackerId, targetId, amount });
+    if (target.hp <= 0) {
+      target.alive = false;
+      target.deaths++;
+      attacker.kills++;
+      this.events.push({ tick: this.tick, type: 'kill', attackerId, targetId });
+    }
     return true;
   }
 
@@ -110,6 +159,9 @@ class MatchRoom {
     if (!finite(dt, Number.EPSILON, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
     this.tick++;
     this.elapsed += dt;
+    const expiredWalls = this.walls.filter(wall => this.elapsed >= wall.expiresAt);
+    this.walls = this.walls.filter(wall => this.elapsed < wall.expiresAt);
+    for (const wall of expiredWalls) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: wall.owner, expiresAt: wall.expiresAt });
     for (const fighter of this.fighters.values()) {
       if (fighter.bot || !fighter.alive) continue;
       const input = fighter.input;
@@ -118,22 +170,16 @@ class MatchRoom {
       const stale = nowMs - fighter.lastInputAt > 500;
       const mx = stale ? 0 : input.mx;
       const mz = stale ? 0 : input.mz;
-      const length = Math.hypot(mx, mz);
-      const scale = length > 1 ? 1 / length : 1;
-      const oldX = fighter.x, oldZ = fighter.z;
-      fighter.x = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.x + mx * scale * PLAYER_SPEED * dt));
-      fighter.z = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.z + mz * scale * PLAYER_SPEED * dt));
-      fighter.vx = (fighter.x - oldX) / dt;
-      fighter.vz = (fighter.z - oldZ) / dt;
+      const movement = stepGroundMovement(fighter, {
+        mx, mz, speed: PLAYER_SPEED,
+        jumpWish: !stale && input.jump && !fighter.previousButtons.jump
+      }, {
+        blocked: (x, z, y, radius) => blocked(x, z, y, radius, this.blocks, this.walls),
+        groundAt: (x, z, radius, y) => groundAt(x, z, radius, y, this.blocks)
+      }, dt, { arenaLimit: ARENA_HALF_SIZE });
+      Object.assign(fighter, movement);
       const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
       if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
-      if (!stale && input.jump && fighter.grounded) {
-        fighter.vy = JUMP_SPEED;
-        fighter.grounded = false;
-      }
-      fighter.vy -= GRAVITY * dt;
-      fighter.y = Math.max(0, fighter.y + fighter.vy * dt);
-      if (fighter.y === 0) { fighter.vy = 0; fighter.grounded = true; }
       if (!stale && (input.attack || (input.skillQ && !fighter.previousButtons.skillQ) || (input.skillE && !fighter.previousButtons.skillE))) {
         this.events.push({ tick: this.tick, playerId: fighter.id, seq: input.seq,
           attack: input.attack, skillQ: input.skillQ && !fighter.previousButtons.skillQ,
@@ -150,6 +196,7 @@ class MatchRoom {
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed,
+      walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
