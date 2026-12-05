@@ -88,3 +88,21 @@ test('bounds optional host snapshot revisions when supplied', () => {
     assert.equal(validatePresence({ g: { ...base, v } }, 'host'), null);
   }
 });
+
+
+test('validates optional guest input sequence used for latency acknowledgements', () => {
+  const valid = { m: 'match-1', mx: 0, mz: 0, a: 1, f: 0, x: 0, y: 0, z: 0, q: 0, e: 0, j: 0, p: 42 };
+  assert.deepEqual(validatePresence({ inp: valid }, 'client'), { inp: valid, host: false });
+  for (const p of [0, -1, 1.5, 1e9 + 1, Number.MAX_SAFE_INTEGER]) {
+    assert.equal(validatePresence({ inp: { ...valid, p } }, 'client'), null);
+  }
+});
+
+test('validates host acknowledgement rows in snapshots', () => {
+  const base = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
+    r: [['host', 'root2', 'Host', null]], f: [Array(17).fill(0)], e: [] };
+  assert.ok(validatePresence({ g: { ...base, a: [['guest-id', 42]] } }, 'host'));
+  for (const a of [null, [['guest-id', 0]], [['guest-id', 1.5]], [['guest-id', 1e9 + 1]], [['x'.repeat(65), 2]], Array(9).fill(['id', 1])]) {
+    assert.equal(validatePresence({ g: { ...base, a } }, 'host'), null);
+  }
+});
