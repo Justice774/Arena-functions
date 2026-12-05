@@ -611,3 +611,49 @@ test('sin whip is stopped by a hostile 1/x wall', () => {
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'whip_hit'), false);
 });
+
+test('√2 basic attack advances a server triangle and damages fighters in its wedge', () => {
+  const room = new MatchRoom({ id: 'room-root2-triangle' });
+  const attacker = room.addPlayer({ id: 'root2', kind: 'root2', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.triangles.length, 1);
+  assert.equal(room.snapshot().triangles.length, 1);
+  for (let i = 0; i < 5; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'triangle_hit' && event.targetId === target.id));
+});
+
+test('√2 E empowers the next triangle and consumes one charge', () => {
+  const room = new MatchRoom({ id: 'room-root2-powered-triangle' });
+  const attacker = room.addPlayer({ id: 'root2', kind: 'root2', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [
+    { seq: 1, type: 'skillE' }, { seq: 2, type: 'attack' }
+  ] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(attacker.squared, 1);
+  assert.equal(room.triangles[0].full, true);
+  for (let i = 0; i < 5; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp - 20);
+  assert.ok(room.events.some(event => event.type === 'triangle_hit' && event.full === true));
+});
+
+test('√2 triangle is stopped by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-root2-triangle-wall' });
+  const attacker = room.addPlayer({ id: 'root2', kind: 'root2', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: -0.5, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 10; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'triangle_hit'), false);
+});
