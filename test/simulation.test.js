@@ -460,3 +460,37 @@ test('class E/Q abilities apply server-owned defensive states', () => {
   assert.ok(abs.absorb > 1.4);
   assert.ok(tan.echo > 3.9);
 });
+
+test('|x| E starts a server dash, moves on the original two-angle arc and hits once', () => {
+  const room = new MatchRoom({ id: 'room-abs-dash' });
+  const fighter = room.addPlayer({ id: 'abs', kind: 'abs', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0.6, z: 0 });
+  room.start();
+  fighter.shield = 0; target.shield = 0;
+  room.submitInput(fighter.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(fighter.x > 0.2);
+  assert.ok(fighter.dash);
+  const hpAfterFirstHit = target.hp;
+  assert.ok(hpAfterFirstHit < target.maxHp);
+  room.submitInput(fighter.id, input(2, { aimX: 10, aimZ: 0, actions: [] }), 120);
+  room.step(STEP_SECONDS, 130);
+  assert.equal(target.hp, hpAfterFirstHit);
+  assert.equal(room.snapshot().fighters.find(f => f.id === fighter.id).dash !== null, true);
+});
+
+test('x² Q performs the shared parabolic leap and lands with an area hit', () => {
+  const room = new MatchRoom({ id: 'room-sq-leap' });
+  const fighter = room.addPlayer({ id: 'sq', kind: 'sq', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 5, z: 0 });
+  room.start();
+  fighter.shield = 0; target.shield = 0;
+  room.submitInput(fighter.id, input(1, { aimX: 5, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(fighter.leap);
+  assert.ok(fighter.y > 0);
+  for (let i = 0; i < 47; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(fighter.leap, null);
+  assert.ok(target.hp < target.maxHp - 10);
+  assert.ok(room.events.some(event => event.type === 'leap_land' && event.playerId === fighter.id));
+});
