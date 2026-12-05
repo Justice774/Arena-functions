@@ -80,7 +80,7 @@ test('rejects replay event sequence numbers outside the match safety bound', () 
 });
 
 
-test('validates monotonic snapshot revision when supplied', () => {
+test('bounds optional host snapshot revisions when supplied', () => {
   const base = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
     r: [['host', 'root2', 'Host', 0]], f: [Array(17).fill(0)], e: [] };
   assert.ok(validatePresence({ g: { ...base, v: 1 } }, 'host'));
