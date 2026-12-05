@@ -1,0 +1,194 @@
+'use strict';
+
+// Server-owned, deterministic match core. Network adapters only submit validated
+// input; clients never submit positions, health, kills, or collision outcomes.
+const TICK_RATE = 60;
+const STEP_SECONDS = 1 / TICK_RATE;
+const MAX_FRAME_SECONDS = 0.25;
+const MAX_CATCH_UP_TICKS = 5;
+const MAX_HUMAN_PLAYERS = 10;
+const MAX_BOTS = 8;
+const ARENA_HALF_SIZE = 23.4;
+const PLAYER_SPEED = 7.2;
+const JUMP_SPEED = 9.5;
+const GRAVITY = 24;
+const MAX_INPUT_SEQ = 1e9;
+
+function finite(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function validateInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const keys = Object.keys(input);
+  const allowed = new Set(['seq', 'mx', 'mz', 'aimX', 'aimZ', 'attack', 'skillQ', 'skillE', 'jump']);
+  if (keys.some(key => !allowed.has(key))) return false;
+  if (!Number.isSafeInteger(input.seq) || input.seq < 1 || input.seq > MAX_INPUT_SEQ) return false;
+  if (!finite(input.mx, -1, 1) || !finite(input.mz, -1, 1)) return false;
+  if (!finite(input.aimX, -100, 100) || !finite(input.aimZ, -100, 100)) return false;
+  return ['attack', 'skillQ', 'skillE', 'jump'].every(key => input[key] === undefined || typeof input[key] === 'boolean');
+}
+
+function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
+  if (typeof id !== 'string' || !id || id.length > 64) throw new TypeError('Invalid fighter id');
+  return {
+    id, name: String(name || 'Игрок').slice(0, 14), kind, bot: !!bot,
+    x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
+    hp: 100, maxHp: 100, alive: true, kills: 0, deaths: 0,
+    input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
+    lastInputAt: 0, lastActionSeq: 0, grounded: true
+  };
+}
+
+class MatchRoom {
+  constructor({ id, mode = 'frags', seed = 1, maxPlayers = MAX_HUMAN_PLAYERS } = {}) {
+    if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new TypeError('Invalid room id');
+    if (!Number.isInteger(maxPlayers) || maxPlayers < 1 || maxPlayers > MAX_HUMAN_PLAYERS) throw new RangeError('maxPlayers must be 1..10');
+    this.id = id;
+    this.mode = mode === 'time' ? 'time' : 'frags';
+    this.seed = Number.isSafeInteger(seed) ? seed >>> 0 : 1;
+    this.maxPlayers = maxPlayers;
+    this.fighters = new Map();
+    this.tick = 0;
+    this.snapshotVersion = 0;
+    this.elapsed = 0;
+    this.status = 'lobby';
+    this.events = [];
+  }
+
+  addPlayer({ id, name, kind, x, z }) {
+    if (this.status === 'playing') throw new Error('Match already started');
+    if (this.fighters.has(id)) throw new Error('Player already in room');
+    const humans = [...this.fighters.values()].filter(f => !f.bot).length;
+    if (humans >= this.maxPlayers) throw new Error('Room is full');
+    const fighter = makeFighter({ id, name, kind, x, z });
+    this.fighters.set(id, fighter);
+    return fighter;
+  }
+
+  addBot({ id, name, kind, x, z }) {
+    if (this.status === 'playing') throw new Error('Match already started');
+    const bots = [...this.fighters.values()].filter(f => f.bot).length;
+    if (bots >= MAX_BOTS) throw new Error('Bot limit reached');
+    if (this.fighters.has(id)) throw new Error('Fighter already exists');
+    const fighter = makeFighter({ id, name, kind, bot: true, x, z });
+    this.fighters.set(id, fighter);
+    return fighter;
+  }
+
+  start() {
+    if (this.status !== 'lobby') return false;
+    if (![...this.fighters.values()].some(f => !f.bot)) throw new Error('At least one human player is required');
+    this.status = 'playing';
+    return true;
+  }
+
+  submitInput(playerId, input, receivedAtMs) {
+    if (this.status !== 'playing' || !validateInput(input)) return false;
+    const fighter = this.fighters.get(playerId);
+    if (!fighter || fighter.bot || !fighter.alive) return false;
+    if (input.seq <= fighter.input.seq) return false;
+    fighter.input = {
+      seq: input.seq, mx: input.mx, mz: input.mz,
+      aimX: input.aimX, aimZ: input.aimZ,
+      attack: input.attack === true, skillQ: input.skillQ === true,
+      skillE: input.skillE === true, jump: input.jump === true
+    };
+    fighter.lastInputAt = finite(receivedAtMs, 0, Number.MAX_SAFE_INTEGER) ? receivedAtMs : 0;
+    return true;
+  }
+
+  removePlayer(playerId) {
+    const fighter = this.fighters.get(playerId);
+    if (!fighter || fighter.bot) return false;
+    this.fighters.delete(playerId);
+    return true;
+  }
+
+  step(dt = STEP_SECONDS, nowMs = 0) {
+    if (this.status !== 'playing') return;
+    if (!finite(dt, 0, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
+    this.tick++;
+    this.elapsed += dt;
+    for (const fighter of this.fighters.values()) {
+      if (fighter.bot || !fighter.alive) continue;
+      const input = fighter.input;
+      // Stale input is fail-safe neutral: a backgrounded/disconnected client
+      // cannot keep running or firing indefinitely.
+      const stale = nowMs - fighter.lastInputAt > 500;
+      const mx = stale ? 0 : input.mx;
+      const mz = stale ? 0 : input.mz;
+      const length = Math.hypot(mx, mz);
+      const scale = length > 1 ? 1 / length : 1;
+      const oldX = fighter.x, oldZ = fighter.z;
+      fighter.x = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.x + mx * scale * PLAYER_SPEED * dt));
+      fighter.z = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.z + mz * scale * PLAYER_SPEED * dt));
+      fighter.vx = (fighter.x - oldX) / dt;
+      fighter.vz = (fighter.z - oldZ) / dt;
+      const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
+      if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
+      if (!stale && input.jump && fighter.grounded) {
+        fighter.vy = JUMP_SPEED;
+        fighter.grounded = false;
+      }
+      fighter.vy -= GRAVITY * dt;
+      fighter.y = Math.max(0, fighter.y + fighter.vy * dt);
+      if (fighter.y === 0) { fighter.vy = 0; fighter.grounded = true; }
+      if (!stale && input.seq > fighter.lastActionSeq) {
+        this.events.push({ tick: this.tick, playerId: fighter.id, seq: input.seq,
+          attack: input.attack, skillQ: input.skillQ, skillE: input.skillE });
+        fighter.lastActionSeq = input.seq;
+      }
+    }
+    if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
+  }
+
+  snapshot() {
+    this.snapshotVersion++;
+    return {
+      roomId: this.id, tick: this.tick, version: this.snapshotVersion,
+      status: this.status, elapsed: this.elapsed,
+      fighters: [...this.fighters.values()].map(f => ({
+        id: f.id, name: f.name, kind: f.kind, bot: f.bot,
+        x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
+        alive: f.alive, kills: f.kills, deaths: f.deaths,
+        inputAck: f.input.seq
+      })),
+      events: this.events.slice()
+    };
+  }
+}
+
+class FixedStepRunner {
+  constructor({ rooms = new Map(), tickRate = TICK_RATE, maxCatchUpTicks = MAX_CATCH_UP_TICKS } = {}) {
+    if (!(rooms instanceof Map)) throw new TypeError('rooms must be a Map');
+    if (!Number.isInteger(tickRate) || tickRate < 1 || tickRate > 120) throw new RangeError('tickRate must be 1..120');
+    this.rooms = rooms;
+    this.stepSeconds = 1 / tickRate;
+    this.maxCatchUpTicks = maxCatchUpTicks;
+    this.accumulator = 0;
+    this.droppedSeconds = 0;
+  }
+
+  advance(frameSeconds, nowMs = 0) {
+    if (!finite(frameSeconds, 0, 10)) throw new RangeError('Invalid frame duration');
+    this.accumulator += Math.min(frameSeconds, MAX_FRAME_SECONDS);
+    let steps = 0;
+    while (this.accumulator >= this.stepSeconds && steps < this.maxCatchUpTicks) {
+      for (const room of this.rooms.values()) room.step(this.stepSeconds, nowMs);
+      this.accumulator -= this.stepSeconds;
+      steps++;
+    }
+    if (this.accumulator >= this.stepSeconds) {
+      const retained = this.accumulator % this.stepSeconds;
+      this.droppedSeconds += this.accumulator - retained;
+      this.accumulator = retained;
+    }
+    return steps;
+  }
+}
+
+module.exports = {
+  TICK_RATE, STEP_SECONDS, MAX_HUMAN_PLAYERS, MAX_BOTS,
+  validateInput, MatchRoom, FixedStepRunner
+};
