@@ -81,7 +81,7 @@ test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
   const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
   room.start();
-  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6 });
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
   assert.equal(target.hp, 100);
 });
@@ -91,7 +91,7 @@ test('server damage gate lets the 1/x wall owner attack through their own barrie
   const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
   room.start();
-  room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6 });
+  room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
   assert.equal(target.hp, 80);
 });
