@@ -46,7 +46,7 @@ function validInput(input) {
   if (!isPlainObject(input) || !isBoundedJson(input, 2, 32)) return false;
   for (const key of Object.keys(input)) if (!INPUT_KEYS.has(key)) return false;
   if (typeof input.m !== 'string' || input.m.length > 64) return false;
-  for (const key of ['mx', 'mz']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 1) return false;
+  for (const key of ['mx', 'mz']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 2) return false;
   for (const key of ['x', 'y', 'z']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 100) return false;
   for (const key of ['a', 'f']) if (![0, 1, false, true].includes(input[key])) return false;
   for (const key of ['q', 'e', 'j']) if (!Number.isSafeInteger(input[key]) || input[key] < 0 || input[key] > 1e9) return false;
