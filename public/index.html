@@ -995,7 +995,9 @@ const camPos=new THREE.Vector3(0,30,34),camLook=new THREE.Vector3();
 let last=null;
 function frame(now){
   requestAnimationFrame(frame);
-  const dt=last===null?0:Math.min(.04,(now-last)/1000);last=now;
+  const elapsed=last===null?0:now-last;
+  if(elapsed>600&&net&&net.role==='host') net.hostStallUntil=now+350;
+  const dt=Math.min(.04,elapsed/1000);last=now;
   if(state==='play'&&dt>0){
     time+=dt;
     updateAim();
@@ -1103,7 +1105,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null,snapshotSeq:0,lastReplaySnapshotSeq:0,hostStallUntil:0};
   send({nick:myNick(),kind:chosen,host:role==='host',inp:null,g:null});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=role!=='host';
@@ -1154,7 +1156,7 @@ function hostStart(){
     if(together) fighters.forEach((f,i)=>{f.team=i<humans?1:2;});
   });
   coop=together;
-  net.match++;net.log=[];net.matchId=`${Date.now()%1e7}-${net.match}`;
+  net.match++;net.seq=0;net.snapshotSeq=0;net.log=[];net.matchId=`${Date.now()%1e7}-${net.match}`;
   hostSend(true);
 }
 function netLog(...ev){
@@ -1174,7 +1176,14 @@ function remoteInput(f){
   // A stale or mismatched input releases held controls and consumes pending
   // edge counters, so a key pressed just before tab suspension cannot fire
   // unexpectedly when the guest returns.
-  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600;
+  const now=performance.now();
+  // After a suspended host frame loop, discard queued guest controls briefly.
+  // This consumes Q/E/jump edges and prevents them firing late on resume.
+  if(now<net.hostStallUntil){
+    if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+    return idle;
+  }
+  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||now-p.inputReceivedAt>600;
   if(stale){
     f.inputWasStale=true;
     if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
@@ -1198,7 +1207,7 @@ function hostSend(force){
   const here=new Set(net.room.peers().map(p=>p.peer));
   for(const f of fighters) if(f.remote&&!f.gone&&!here.has(f.remote)) dropFighter(f);
   net.log=net.log.filter(e=>now-e[1]<900).slice(-40);
-  const g={id:net.matchId,m:mode,c:coop?1:0,l:round(left),t:round(time),o:state==='over'?1:0,w:winner?fighters.indexOf(winner):-1,
+  const g={id:net.matchId,v:++net.snapshotSeq,m:mode,c:coop?1:0,l:round(left),t:round(time),o:state==='over'?1:0,w:winner?fighters.indexOf(winner):-1,
     r:fighters.map(f=>[f.remote||(f===player?'host':''),f.kind,f.name,f.team]),
     f:fighters.map(f=>[round(f.x),round(f.y),round(f.z),round(f.face),Math.ceil(f.hp),f.alive?1:0,f.kills,f.deaths,round(f.dead>99?0:f.dead),
       (f.shield>0?1:0)|(f.guard>0?2:0)|(f.absorb>0?4:0)|(f.squared>0?8:0)|(f.keep>0?16:0)|(f.gone?32:0),
@@ -1216,7 +1225,7 @@ function readHost(g){
   if(me<0){say('Бой уже идёт. Дождись следующего.');return;}
   if(g.id!==net.matchId){
     if(g.o) return;
-    net.matchId=g.id;net.seen=0;
+    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;
     const roster=g.r.slice(0,8);
     startMatch(()=>{
       roster.forEach((r,i)=>{const f=addFighter(kindOf(r[1]),clean(r[2])||'Игрок',false);f.team=num(r[3]);if(i===me) player=f;});
@@ -1232,7 +1241,7 @@ function clientStep(dt){
   if(g!==net.applied){
     net.applied=g;
     mode=g.m==='time'?'time':'frags';left=num(g.l);time=num(g.t);coop=!!g.c;
-    replay(Array.isArray(g.e)?g.e:[]);
+    replay(Array.isArray(g.e)?g.e:[],g.v);
     g.f.forEach((v,i)=>{
       const f=fighters[i];if(!f) return;
       const [x,y,z,face,hp,alive,kills,deaths,dead,flags,cd,cdq,cde,x_,series,squared,seriesT]=v.map(n=>num(n));
@@ -1272,8 +1281,16 @@ function validReplayEvent(ev){
   if(type==='k') return ev.length===4&&Number.isInteger(a)&&a>=-1&&a<fighters.length&&Number.isInteger(rest[0])&&rest[0]>=0&&rest[0]<fighters.length;
   return ['a','q','e'].includes(type)&&ev.length===11&&Number.isInteger(a)&&a>=0&&a<fighters.length&&rest.length===8&&rest.every(Number.isFinite);
 }
-function replay(events){
+function replay(events,snapshotSeq){
   if(!Array.isArray(events)) return;
+  // WebSocket snapshots are ordered. If a newer snapshot's entire valid
+  // event window is below the cursor, the cursor was poisoned by an outlier
+  // (or the host restarted its per-match counter); resync to this window.
+  if(Number.isSafeInteger(snapshotSeq)&&snapshotSeq>net.lastReplaySnapshotSeq){
+    const valid=events.filter(validReplayEvent);
+    if(valid.length&&valid.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>valid[i-1][0]))) net.seen=0;
+    net.lastReplaySnapshotSeq=snapshotSeq;
+  }
   for(const ev of events){
     if(!validReplayEvent(ev)) continue;
     const [seq,type,a,...rest]=ev;
