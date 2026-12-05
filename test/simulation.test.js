@@ -235,3 +235,51 @@ test('stale client input discards queued actions instead of firing them late', (
   room.step(STEP_SECONDS, 1000);
   assert.equal(room.events.some(event => event.actionSeq === 1), false);
 });
+
+test('server enforces class-specific attack and ability cooldowns', () => {
+  const room = new MatchRoom({ id: 'room-server-cooldowns' });
+  const fighter = room.addPlayer({ id: 'p1', kind: 'root2' });
+  room.start();
+  room.submitInput('p1', input(1, { actions: [
+    { seq: 1, type: 'attack' }, { seq: 2, type: 'skillQ' }
+  ] }), 100);
+  room.submitInput('p1', input(2, { actions: [
+    { seq: 3, type: 'attack' }, { seq: 4, type: 'skillQ' }
+  ] }), 101);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.events.filter(event => event.action === 'attack').length, 1);
+  assert.equal(room.events.filter(event => event.action === 'skillQ').length, 1);
+  assert.ok(Math.abs(fighter.cooldowns.attack - 1.15) < 1e-10);
+  assert.ok(Math.abs(fighter.cooldowns.skillQ - 10) < 1e-10);
+  assert.equal(room.snapshot().fighters[0].cooldowns.skillQ, fighter.cooldowns.skillQ);
+});
+
+test('server cooldowns expire from simulation time and permit the next attack', () => {
+  const room = new MatchRoom({ id: 'room-cooldown-expiry' });
+  room.addPlayer({ id: 'p1', kind: 'root2' });
+  room.start();
+  room.submitInput('p1', input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 100);
+  for (let i = 0; i < 70; i++) {
+    const now = 120 + i * 16;
+    room.submitInput('p1', input(i + 2, { actions: [] }), now);
+    room.step(STEP_SECONDS, now);
+  }
+  room.submitInput('p1', input(72, { actions: [{ seq: 2, type: 'attack' }] }), 1300);
+  room.step(STEP_SECONDS, 1300);
+  assert.equal(room.events.filter(event => event.action === 'attack').length, 2);
+});
+
+test('each class uses its own Q and E cooldown values', () => {
+  const room = new MatchRoom({ id: 'room-class-cooldowns' });
+  const sin = room.addPlayer({ id: 'sin', kind: 'sin' });
+  const exp = room.addPlayer({ id: 'exp', kind: 'exp' });
+  room.start();
+  room.submitInput('sin', input(1, { actions: [{ seq: 1, type: 'skillQ' }, { seq: 2, type: 'skillE' }] }), 100);
+  room.submitInput('exp', input(1, { actions: [{ seq: 1, type: 'skillQ' }, { seq: 2, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(Math.abs(sin.cooldowns.skillQ - 8) < 1e-10);
+  assert.ok(Math.abs(sin.cooldowns.skillE - 9) < 1e-10);
+  assert.ok(Math.abs(exp.cooldowns.skillQ - 9) < 1e-10);
+  assert.ok(Math.abs(exp.cooldowns.skillE - 11) < 1e-10);
+});

@@ -54,6 +54,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
     guard: 0, absorb: 0, calm: 0,
+    cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
   };
@@ -203,13 +204,38 @@ class MatchRoom {
       // Stale input is fail-safe neutral: a backgrounded/disconnected client
       // cannot keep running or firing indefinitely.
       const stale = nowMs - fighter.lastInputAt > 500;
-      const actions = stale ? (fighter.pendingActions.length = 0, []) : fighter.pendingActions.splice(0, 8);
+      const actions = [];
+      if (stale) fighter.pendingActions.length = 0;
+      else actions.push(...fighter.pendingActions.splice(0, 8));
+      for (const key of ['attack', 'skillQ', 'skillE']) {
+        fighter.cooldowns[key] = Math.max(0, fighter.cooldowns[key] - dt);
+      }
+      const legacyEdges = [];
+      if (!stale && input.attack && !fighter.previousButtons.attack) legacyEdges.push({ type: 'attack', seq: input.seq });
+      if (!stale && input.skillQ && !fighter.previousButtons.skillQ) legacyEdges.push({ type: 'skillQ', seq: input.seq });
+      if (!stale && input.skillE && !fighter.previousButtons.skillE) legacyEdges.push({ type: 'skillE', seq: input.seq });
+      if (!stale && input.jump && !fighter.previousButtons.jump) legacyEdges.push({ type: 'jump', seq: input.seq });
+      actions.push(...legacyEdges);
+      const acceptedActions = [];
+      const rules = classRules(fighter.kind);
+      for (const action of actions) {
+        if (action.type === 'attack') {
+          if (fighter.cooldowns.attack > 0) continue;
+          fighter.cooldowns.attack = rules.attackCooldown;
+        } else if (action.type === 'skillQ') {
+          if (fighter.cooldowns.skillQ > 0) continue;
+          fighter.cooldowns.skillQ = rules.qCooldown;
+        } else if (action.type === 'skillE') {
+          if (fighter.cooldowns.skillE > 0) continue;
+          fighter.cooldowns.skillE = rules.eCooldown;
+        }
+        acceptedActions.push(action);
+      }
       const mx = stale ? 0 : input.mx;
       const mz = stale ? 0 : input.mz;
-      const jumpEdge = actions.some(action => action.type === 'jump') ||
-        (!stale && input.jump && !fighter.previousButtons.jump);
+      const jumpWish = acceptedActions.some(action => action.type === 'jump');
       const movement = stepGroundMovement(fighter, {
-        mx, mz, speed: PLAYER_SPEED, jumpWish: !stale && jumpEdge
+        mx, mz, speed: PLAYER_SPEED, jumpWish: !stale && jumpWish
       }, {
         blocked: (x, z, y, radius) => blocked(x, z, y, radius, this.blocks, this.walls),
         groundAt: (x, z, radius, y) => groundAt(x, z, radius, y, this.blocks)
@@ -217,15 +243,9 @@ class MatchRoom {
       Object.assign(fighter, movement);
       const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
       if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
-      for (const action of actions) {
-        this.events.push({ tick: this.tick, playerId: fighter.id, actionSeq: action.seq, action: action.type });
-      }
-      const legacyAttackEdge = !stale && input.attack && !fighter.previousButtons.attack;
-      const legacyQEdge = !stale && input.skillQ && !fighter.previousButtons.skillQ;
-      const legacyEEdge = !stale && input.skillE && !fighter.previousButtons.skillE;
-      if (legacyAttackEdge || legacyQEdge || legacyEEdge) {
-        this.events.push({ tick: this.tick, playerId: fighter.id, seq: input.seq,
-          attack: legacyAttackEdge, skillQ: legacyQEdge, skillE: legacyEEdge });
+      for (const action of acceptedActions) {
+        this.events.push({ tick: this.tick, playerId: fighter.id,
+          ...(action.seq === undefined ? {} : { actionSeq: action.seq }), action: action.type });
       }
       fighter.previousButtons = { attack: input.attack, skillQ: input.skillQ, skillE: input.skillE, jump: input.jump };
     }
@@ -242,7 +262,8 @@ class MatchRoom {
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
         alive: f.alive, kills: f.kills, deaths: f.deaths,
-        inputAck: f.input.seq, actionAck: f.lastActionSeq
+        inputAck: f.input.seq, actionAck: f.lastActionSeq,
+        cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
       })),
       events: this.events.slice()
     };
