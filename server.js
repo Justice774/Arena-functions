@@ -12,9 +12,23 @@ const ROOT = path.join(__dirname, 'public');
 const rooms = new Map();
 const MAX_PLAYERS = 8;
 const MAX_MESSAGE = 16 * 1024;
+const MAX_CONNECTIONS = 300;
+const MAX_ROOMS = 200;
+const MESSAGE_RATE_PER_SECOND = 60;
+const MESSAGE_BURST = 120;
+const UNJOINED_TIMEOUT_MS = 10000;
 
 function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+}
+function consumeMessageToken(ws, now = Date.now()) {
+  const bucket = ws.messageBucket;
+  const elapsed = Math.max(0, now - bucket.updatedAt);
+  bucket.tokens = Math.min(MESSAGE_BURST, bucket.tokens + elapsed * MESSAGE_RATE_PER_SECOND / 1000);
+  bucket.updatedAt = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
 }
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
@@ -79,36 +93,49 @@ server.on('upgrade', (req, socket, head) => {
   if (safePathname(req.url) !== '/ws') {
     socket.destroy(); return;
   }
+  if (wss.clients.size >= MAX_CONNECTIONS) {
+    socket.write('HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy(); return;
+  }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 });
 
 wss.on('connection', ws => {
+  ws.messageBucket = { tokens: MESSAGE_BURST, updatedAt: Date.now() };
+  ws.joinTimer = setTimeout(() => {
+    if (!ws.room && ws.readyState === WebSocket.OPEN) ws.close(1008, 'Join required');
+  }, UNJOINED_TIMEOUT_MS).unref();
   ws.clientId = crypto.randomUUID();
   ws.presence = {};
   ws.inputSeq = 0;
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('message', raw => {
+    if (!consumeMessageToken(ws)) { ws.close(1008, 'Rate limit exceeded'); return; }
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
     if (!msg || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join') {
       if (ws.room || !safeRoomName(msg.room) || !['host','client'].includes(msg.role)) {
-        return send(ws, { type:'error', message:'Некорректный запрос комнаты' });
+        send(ws, { type:'error', message:'Некорректный запрос комнаты' });
+        ws.close(1008, 'Invalid join'); return;
       }
       let room = rooms.get(msg.room);
       if (msg.role === 'host') {
-        if (room) return send(ws, { type:'error', message:'Комната с таким кодом уже существует' });
+        if (room) { send(ws, { type:'error', message:'Комната с таким кодом уже существует' }); ws.close(1008, 'Room exists'); return; }
+        if (rooms.size >= MAX_ROOMS) { send(ws, { type:'error', message:'Сервер перегружен. Попробуй позже.' }); ws.close(1013, 'Room capacity'); return; }
         room = { id:msg.room, host:ws, clients:new Set(), broadcastTimer:null };
         rooms.set(msg.room, room);
       } else if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
-        return send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
+        send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
+        ws.close(1008, 'Room not found'); return;
       }
       if (room.clients.size >= MAX_PLAYERS) {
-        if (msg.role === 'host') rooms.delete(msg.room);
-        return send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
+        send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
+        ws.close(1008, 'Room full'); return;
       }
+      clearTimeout(ws.joinTimer);ws.joinTimer=null;
       ws.room = room;
       ws.role = msg.role;
       room.clients.add(ws);
@@ -131,8 +158,8 @@ wss.on('connection', ws => {
       try { ws.close(1000, 'Left room'); } catch {}
     }
   });
-  ws.on('close', () => removeClient(ws));
-  ws.on('error', () => removeClient(ws));
+  ws.on('close', () => { clearTimeout(ws.joinTimer); removeClient(ws); });
+  ws.on('error', () => { clearTimeout(ws.joinTimer); removeClient(ws); });
 });
 
 setInterval(() => {
