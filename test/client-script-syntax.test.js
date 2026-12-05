@@ -114,3 +114,19 @@ test('host frame loop starts an input-discard window after a long stall', () => 
   context.frame(1000);
   assert.equal(context.net.hostStallUntil, 1350);
 });
+
+
+test('guest detects a stalled host snapshot stream and clears the warning on recovery', () => {
+  const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const match = html.match(/function trackHostSnapshot\(host,now\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'trackHostSnapshot helper should exist');
+  const context = { net: {} };
+  vm.runInNewContext(match[0], context);
+  const host = { presence: { g: { id: 'm1', v: 10, o: 0 } } };
+  assert.equal(context.trackHostSnapshot(host, 1000), false);
+  assert.equal(context.trackHostSnapshot(host, 2000), false);
+  assert.equal(context.trackHostSnapshot(host, 2900), true);
+  host.presence.g = { id: 'm1', v: 11, o: 0 };
+  assert.equal(context.trackHostSnapshot(host, 3000), false);
+  assert.equal(context.net.hostSnapshotV, 11);
+});
