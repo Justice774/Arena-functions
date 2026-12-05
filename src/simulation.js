@@ -4,6 +4,7 @@
 // input; clients never submit positions, health, kills, or collision outcomes.
 const { stepGroundMovement } = require('./movement');
 const { createDefaultArenaBlocks, groundAt, blocked } = require('./arena-world');
+const { segmentBlockedByAnyBarrier } = require('./arena-geometry');
 
 const TICK_RATE = 60;
 const STEP_SECONDS = 1 / TICK_RATE;
@@ -112,11 +113,47 @@ class MatchRoom {
     return true;
   }
 
+  addBarrier({ ownerId, x, z, nx, nz, half = 3, h = 2.6, baseY = 0, duration = 4 }) {
+    if (!this.fighters.has(ownerId) ||
+        ![x, z, nx, nz, half, h, baseY, duration].every(Number.isFinite) ||
+        Math.hypot(nx, nz) < 1e-9 || half <= 0 || half > 20 ||
+        h <= baseY || h > 20 || duration <= 0 || duration > 30) {
+      throw new TypeError('Invalid barrier geometry or owner');
+    }
+    const barrier = {
+      owner: ownerId, x, z, nx, nz, half, h, baseY,
+      expiresAt: this.elapsed + duration
+    };
+    this.walls.push(barrier);
+    return barrier;
+  }
+
+  applyDamage({ attackerId, targetId, amount, origin }) {
+    const attacker = this.fighters.get(attackerId);
+    const target = this.fighters.get(targetId);
+    if (this.status !== 'playing' || !attacker || !target || attacker === target ||
+        !attacker.alive || !target.alive || !finite(amount, Number.EPSILON, 1000)) return false;
+    const source = origin || { x: attacker.x, y: attacker.y + 1, z: attacker.z };
+    const destination = { x: target.x, y: target.y + 1, z: target.z };
+    if (![source.x, source.y, source.z].every(Number.isFinite) ||
+        segmentBlockedByAnyBarrier(source, destination, this.walls, attackerId)) return false;
+    target.hp = Math.max(0, target.hp - amount);
+    this.events.push({ tick: this.tick, type: 'damage', attackerId, targetId, amount });
+    if (target.hp <= 0) {
+      target.alive = false;
+      target.deaths++;
+      attacker.kills++;
+      this.events.push({ tick: this.tick, type: 'kill', attackerId, targetId });
+    }
+    return true;
+  }
+
   step(dt = STEP_SECONDS, nowMs = 0) {
     if (this.status !== 'playing') return;
     if (!finite(dt, Number.EPSILON, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
     this.tick++;
     this.elapsed += dt;
+    this.walls = this.walls.filter(wall => this.elapsed < wall.expiresAt);
     for (const fighter of this.fighters.values()) {
       if (fighter.bot || !fighter.alive) continue;
       const input = fighter.input;
