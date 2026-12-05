@@ -58,7 +58,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0, shield: 1.5, respawnAt: null,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -199,6 +199,46 @@ class MatchRoom {
     return true;
   }
 
+  executeAction(fighter, action) {
+    if (action.type === 'jump' || action.type === 'attack') return;
+    if (action.type === 'skillQ') {
+      if (fighter.kind === 'inv') {
+        const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
+        const length = Math.hypot(dx, dz) || 1;
+        for (let distance = Math.min(length, 11); distance > 0; distance -= 0.4) {
+          const x = Math.max(-22.4, Math.min(22.4, fighter.x + dx / length * distance));
+          const z = Math.max(-22.4, Math.min(22.4, fighter.z + dz / length * distance));
+          const y = groundAt(x, z, 0.55, 20, this.blocks);
+          if (!blocked(x, z, y, 0.55, this.blocks, this.walls) && y <= fighter.y + 3.3) {
+            fighter.x = x; fighter.y = y; fighter.z = z; fighter.vy = 0;
+            this.events.push({ tick: this.tick, type: 'teleport', playerId: fighter.id, x, y, z });
+            return;
+          }
+        }
+      } else if (fighter.kind === 'abs') {
+        fighter.absorb = 1.5;
+        this.events.push({ tick: this.tick, type: 'status', playerId: fighter.id, status: 'absorb', duration: 1.5 });
+      }
+      return;
+    }
+    if (action.type === 'skillE') {
+      if (fighter.kind === 'root2') fighter.squared = 2;
+      if (fighter.kind === 'sin') { fighter.shield = Math.max(fighter.shield, 1.3); fighter.boost = 1.3; }
+      if (fighter.kind === 'sq') fighter.guard = 2.5;
+      if (fighter.kind === 'exp') fighter.keep = 4;
+      if (fighter.kind === 'tan') fighter.echo = 4;
+      if (fighter.kind === 'inv') {
+        const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
+        this.addBarrier({
+          ownerId: fighter.id,
+          x: fighter.x + nx * 2.4, z: fighter.z + nz * 2.4,
+          nx, nz, half: 3, height: 2.6, baseY: fighter.y, duration: 4
+        });
+      }
+      this.events.push({ tick: this.tick, type: 'ability', playerId: fighter.id, ability: 'E', kind: fighter.kind });
+    }
+  }
+
   finish(winnerId = null) {
     if (this.status !== 'playing') return false;
     this.status = 'over';
@@ -223,7 +263,7 @@ class MatchRoom {
     Object.assign(fighter, {
       x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
       hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
-      guard: 0, absorb: 0, calm: 0, face: Math.atan2(-best.x, -best.z),
+      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, face: Math.atan2(-best.x, -best.z),
       cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
       previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
       pendingActions: []
@@ -258,8 +298,10 @@ class MatchRoom {
         continue;
       }
       if (fighter.bot) continue;
-      if (fighter.shield > 0) fighter.shield = Math.max(0, fighter.shield - dt);
-      if (fighter.shield < 1e-9) fighter.shield = 0;
+      for (const key of ['shield', 'guard', 'absorb', 'boost', 'keep', 'echo']) {
+        if (fighter[key] > 0) fighter[key] = Math.max(0, fighter[key] - dt);
+        if (fighter[key] < 1e-9) fighter[key] = 0;
+      }
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       const input = fighter.input;
@@ -295,9 +337,10 @@ class MatchRoom {
       }
       const mx = stale ? 0 : input.mx;
       const mz = stale ? 0 : input.mz;
+      for (const action of acceptedActions) this.executeAction(fighter, action);
       const jumpWish = acceptedActions.some(action => action.type === 'jump');
       const movement = stepGroundMovement(fighter, {
-        mx, mz, speed: PLAYER_SPEED, jumpWish: !stale && jumpWish
+        mx, mz, speed: PLAYER_SPEED * (fighter.boost > 0 ? 1.45 : 1) * (fighter.guard > 0 ? 0.7 : 1), jumpWish: !stale && jumpWish
       }, {
         blocked: (x, z, y, radius) => blocked(x, z, y, radius, this.blocks, this.walls),
         groundAt: (x, z, radius, y) => groundAt(x, z, radius, y, this.blocks)
@@ -324,6 +367,7 @@ class MatchRoom {
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
         alive: f.alive, kills: f.kills, deaths: f.deaths, shield: f.shield,
+        guard: f.guard, absorb: f.absorb, boost: f.boost, keep: f.keep, echo: f.echo, squared: f.squared,
         respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
         cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
