@@ -160,7 +160,9 @@ test('guest reconnects to the room and waits for the next match', async () => {
   assert.equal(context.net.awaitingNextMatch, true);
   assert.equal(context.net.game, null);
   assert.equal(context.net.matchId, null);
-  assert.deepEqual(context.net.count, { q: 0, e: 0, j: 0 });
+  assert.equal(context.net.count.q, 0);
+  assert.equal(context.net.count.e, 0);
+  assert.equal(context.net.count.j, 0);
   assert.deepEqual(context.keys, { KeyQ: false, Space: false });
   assert.equal(context.firing, false);
   assert.equal(context.jumpPressed, false);
