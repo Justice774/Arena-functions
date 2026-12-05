@@ -106,3 +106,12 @@ test('server removes barriers after their authoritative lifetime expires', () =>
   room.step(STEP_SECONDS, 40);
   assert.equal(room.walls.length, 0);
 });
+
+test('removing a player also removes barriers they own', () => {
+  const room = new MatchRoom({ id: 'room-wall-owner-leave' });
+  const owner = room.addPlayer({ id: 'owner' });
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0 });
+  assert.equal(room.walls.length, 1);
+  assert.equal(room.removePlayer(owner.id), true);
+  assert.equal(room.walls.length, 0);
+});
