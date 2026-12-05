@@ -393,14 +393,14 @@ test('1/x E creates a server-owned wall aligned to the fighter aim', () => {
   assert.ok(Math.abs(room.walls[0].x - 2.4) < 1e-10);
   assert.ok(Math.abs(room.walls[0].nx - 1) < 1e-10);
   assert.ok(Math.abs(room.walls[0].h - (fighter.y + 2.6)) < 1e-10);
-  assert.ok(Math.abs(room.walls[0].expiresAt - 4) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].expiresAt - (4 + STEP_SECONDS)) < 1e-10);
 });
 
 test('server 1/x wall blocks hostile damage but not its owner', () => {
   const room = new MatchRoom({ id: 'room-inv-wall-gate' });
   const owner = room.addPlayer({ id: 'owner', kind: 'inv', x: 0, z: 0 });
-  const enemy = room.addPlayer({ id: 'enemy', kind: 'root2', x: 8, z: 0 });
-  const other = room.addPlayer({ id: 'other', kind: 'sin', x: -8, z: 0 });
+  const enemy = room.addPlayer({ id: 'enemy', kind: 'root2', x: 4, z: 0 });
+  const other = room.addPlayer({ id: 'other', kind: 'sin', x: -4, z: 0 });
   room.start();
   owner.shield = 0; enemy.shield = 0; other.shield = 0;
   room.submitInput(owner.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillE' }] }), 100);
