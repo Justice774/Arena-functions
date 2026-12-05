@@ -60,7 +60,7 @@ function segmentBlockedByBarrier(origin, target, barrier) {
 function segmentBlockedByAnyBarrier(origin, target, barriers, attacker) {
   if (!Array.isArray(barriers)) return false;
   return barriers.some(barrier =>
-    barrier && barrier.owner !== attacker &&
+    barrier && (attacker === undefined || barrier.owner !== attacker) &&
     segmentBlockedByBarrier(origin, target, barrier)
   );
 }
