@@ -36,7 +36,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: 100, maxHp: 100, alive: true, kills: 0, deaths: 0,
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
-    lastInputAt: 0, lastActionSeq: 0, grounded: true
+    lastInputAt: 0, lastActionSeq: 0, previousButtons: { skillQ: false, skillE: false, jump: false }, grounded: true
   };
 }
 
@@ -107,7 +107,7 @@ class MatchRoom {
 
   step(dt = STEP_SECONDS, nowMs = 0) {
     if (this.status !== 'playing') return;
-    if (!finite(dt, 0, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
+    if (!finite(dt, Number.EPSILON, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
     this.tick++;
     this.elapsed += dt;
     for (const fighter of this.fighters.values()) {
@@ -134,11 +134,13 @@ class MatchRoom {
       fighter.vy -= GRAVITY * dt;
       fighter.y = Math.max(0, fighter.y + fighter.vy * dt);
       if (fighter.y === 0) { fighter.vy = 0; fighter.grounded = true; }
-      if (!stale && input.seq > fighter.lastActionSeq) {
+      if (!stale && (input.attack || (input.skillQ && !fighter.previousButtons.skillQ) || (input.skillE && !fighter.previousButtons.skillE))) {
         this.events.push({ tick: this.tick, playerId: fighter.id, seq: input.seq,
-          attack: input.attack, skillQ: input.skillQ, skillE: input.skillE });
-        fighter.lastActionSeq = input.seq;
+          attack: input.attack, skillQ: input.skillQ && !fighter.previousButtons.skillQ,
+          skillE: input.skillE && !fighter.previousButtons.skillE });
       }
+      fighter.previousButtons = { skillQ: input.skillQ, skillE: input.skillE, jump: input.jump };
+      fighter.lastActionSeq = input.seq;
     }
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
   }
