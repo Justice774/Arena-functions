@@ -56,7 +56,7 @@ function validInput(input) {
 // Host event tuples are consumed by the guest's replay() renderer. Validate
 // their exact layouts here so malformed events never reach that code.
 function validGameEvent(event, fighterCount) {
-  if (!Array.isArray(event) || !Number.isSafeInteger(event[0]) || event[0] < 1 ||
+  if (!Array.isArray(event) || !Number.isSafeInteger(event[0]) || event[0] < 1 || event[0] > 1e9 ||
       typeof event[1] !== 'string') return false;
   const [seq, type, actor, ...args] = event;
   if (type === 'h') {
