@@ -53,6 +53,29 @@ function validInput(input) {
   return true;
 }
 
+// Host event tuples are consumed by the guest's replay() renderer. Validate
+// their exact layouts here so malformed events never reach that code.
+function validGameEvent(event, fighterCount) {
+  if (!Array.isArray(event) || !Number.isSafeInteger(event[0]) || event[0] < 1 ||
+      typeof event[1] !== 'string') return false;
+  const [seq, type, actor, ...args] = event;
+  if (type === 'h') {
+    return event.length === 4 && Number.isInteger(actor) && actor >= 0 && actor < fighterCount &&
+      typeof args[0] === 'number' && Number.isFinite(args[0]) && args[0] >= 0 && args[0] <= 10000;
+  }
+  if (type === 'k') {
+    return event.length === 4 && Number.isInteger(actor) && actor >= -1 && actor < fighterCount &&
+      Number.isInteger(args[0]) && args[0] >= 0 && args[0] < fighterCount;
+  }
+  if (!['a', 'q', 'e'].includes(type) || event.length !== 11 ||
+      !Number.isInteger(actor) || actor < 0 || actor >= fighterCount) return false;
+  const [face, x, y, z, squared, series, xValue, seriesT] = args;
+  return [face, x, y, z, squared, series, xValue, seriesT].every(Number.isFinite) &&
+    Math.abs(face) <= 1000 && Math.abs(x) <= 10000 && Math.abs(y) <= 10000 &&
+    Math.abs(z) <= 10000 && Math.abs(squared) <= 10000 && Math.abs(series) <= 10000 &&
+    Math.abs(xValue) <= 10000 && Math.abs(seriesT) <= 10000;
+}
+
 function validGame(game) {
   if (!isPlainObject(game) || !isBoundedJson(game, 8, 2500)) return false;
   if (typeof game.id !== 'string' || game.id.length > 64) return false;
@@ -73,6 +96,7 @@ function validGame(game) {
     if (!Array.isArray(row) || row.length !== 17 ||
         row.some(v => typeof v !== 'number' || !Number.isFinite(v))) return false;
   }
+  if (!game.e.every(event => validGameEvent(event, game.r.length))) return false;
   return true;
 }
 
@@ -113,4 +137,4 @@ function safePathname(rawUrl) {
   }
 }
 
-module.exports = { isBoundedJson, validatePresence, safePathname };
+module.exports = { isBoundedJson, validatePresence, safePathname, validGameEvent };
