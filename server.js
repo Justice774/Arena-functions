@@ -17,11 +17,20 @@ function send(ws, data) {
 }
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
-    .map(c => ({ id: c.clientId, presence: c.presence || {} }));
+    .map(c => ({ id: c.clientId, updatedAt: c.presenceUpdatedAt || 0, presence: c.presence || {} }));
 }
 function broadcastPeers(room) {
   const peers = snapshot(room);
   for (const client of room.clients) send(client, { type: 'peers', peers });
+}
+// Presence carries both player input and host snapshots. Coalesce bursts so a
+// high-refresh-rate browser cannot make the relay rebroadcast 60-144 times/s.
+function scheduleBroadcastPeers(room) {
+  if (room.broadcastTimer) return;
+  room.broadcastTimer = setTimeout(() => {
+    room.broadcastTimer = null;
+    if (rooms.get(room.id) === room) broadcastPeers(room);
+  }, 33);
 }
 function removeClient(ws) {
   const room = ws.room;
@@ -29,6 +38,7 @@ function removeClient(ws) {
   room.clients.delete(ws);
   ws.room = null;
   if (room.host === ws) {
+    if (room.broadcastTimer) clearTimeout(room.broadcastTimer);
     for (const client of room.clients) send(client, { type: 'room_closed' });
     rooms.delete(room.id);
     for (const client of room.clients) {
@@ -87,7 +97,7 @@ wss.on('connection', ws => {
       let room = rooms.get(msg.room);
       if (msg.role === 'host') {
         if (room) return send(ws, { type:'error', message:'Комната с таким кодом уже существует' });
-        room = { id:msg.room, host:ws, clients:new Set() };
+        room = { id:msg.room, host:ws, clients:new Set(), broadcastTimer:null };
         rooms.set(msg.room, room);
       } else if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
         return send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
@@ -97,6 +107,7 @@ wss.on('connection', ws => {
         return send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
       }
       ws.room = room;
+      ws.role = msg.role;
       room.clients.add(ws);
       send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room) });
       broadcastPeers(room);
@@ -107,12 +118,19 @@ wss.on('connection', ws => {
     if (!room) return;
     if (msg.type === 'presence' && msg.presence && typeof msg.presence === 'object') {
       // Only accept plain, bounded JSON presence objects.
-      const patch = msg.presence;
+      const incoming = msg.presence;
+      const patch = {};
+      for (const key of ['nick', 'kind', 'inp', 'g']) {
+        if (Object.prototype.hasOwnProperty.call(incoming, key)) patch[key] = incoming[key];
+      }
+      // A guest may submit controls, but only the room creator may publish
+      // authoritative match snapshots. Never trust a client-supplied host flag.
+      if (ws.role === 'host') { delete patch.inp; patch.host = true; }
+      else { delete patch.g; patch.host = false; }
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
-      for (const client of room.clients) {
-        if (client !== ws) send(client, { type:'peers', peers:snapshot(room) });
-      }
+      ws.presenceUpdatedAt = Date.now();
+      scheduleBroadcastPeers(room);
     } else if (msg.type === 'leave') {
       removeClient(ws);
       try { ws.close(1000, 'Left room'); } catch {}

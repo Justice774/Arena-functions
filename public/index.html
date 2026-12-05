@@ -1064,7 +1064,7 @@ function makePeerRooms(){
       return {
         peers(){
           self.presence=ownPresence;
-          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},sameTab:false,kind:'player'}))];
+          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},updatedAt:p.updatedAt||0,sameTab:false,kind:'player'}))];
         },
         presence(patch){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
@@ -1101,11 +1101,11 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null};
   send({nick:myNick(),kind:chosen,host:role==='host',inp:null,g:null});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=role!=='host';
-  say(role==='host'?'Отправь другу ссылку на игру и этот код. Не закрывай вкладку: матч рассчитывается у тебя.':'Выбери бойца и жди, пока хост начнёт бой.');
+  say(role==='host'?'Отправь другу ссылку на игру и этот код. Не закрывай вкладку: сейчас матч рассчитывается на устройстве хоста.':'Выбери бойца и жди, пока хост начнёт бой.');
   net.timer=setInterval(lobbyTick,200);
 }
 function leaveTeam(message){
@@ -1160,7 +1160,8 @@ function netAction(type,f,aim){
 function remoteInput(f){
   const p=net.room.peers().find(q=>q.peer===f.remote),i=(p&&p.presence.inp)||null;
   const idle={mx:0,mz:0,aiming:false,fire:false,jump:false,aim:{x:f.x,y:f.y,z:f.z}};
-  if(!i||i.m!==net.matchId) return idle;
+  // If a backgrounded tab stops sending input, release its last held controls.
+  if(!i||i.m!==net.matchId||!p.updatedAt||Date.now()-p.updatedAt>600) return idle;
   const out={mx:num(i.mx,1),mz:num(i.mz,1),aiming:!!i.a,fire:!!i.f,aim:{x:num(i.x,40),y:num(i.y,10),z:num(i.z,40)}};
   for(const [k,name] of [['q','q'],['e','e'],['j','jump']]){out[name]=num(i[k])>f.seen[k];f.seen[k]=num(i[k]);}
   return out;
@@ -1229,6 +1230,11 @@ function clientStep(dt){
   sendInput();
 }
 function sendInput(){
+  // 30 Hz is enough for responsive movement and avoids flooding the relay
+  // on 60-144 Hz displays. The newest input always replaces the previous one.
+  const now=performance.now();
+  if(now-net.lastInputAt<33) return;
+  net.lastInputAt=now;
   const inp=localInput();
   if(inp.jump) net.count.j++;
   if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
