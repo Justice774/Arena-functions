@@ -1265,13 +1265,22 @@ function sendInput(){
     x:clamp(round(inp.aim.x),-100,100),y:clamp(round(inp.aim.y||0),-20,20),z:clamp(round(inp.aim.z),-100,100),q:net.count.q,e:net.count.e,j:net.count.j}});
 }
 // повторяем чужие атаки только для картинки: урон гость не считает
+function validReplayEvent(ev){
+  if(!Array.isArray(ev)||!Number.isSafeInteger(ev[0])||ev[0]<1||typeof ev[1]!=='string') return false;
+  const [seq,type,a,...rest]=ev;
+  if(type==='h') return ev.length===4&&Number.isInteger(a)&&a>=0&&a<fighters.length&&Number.isFinite(rest[0])&&rest[0]>=0;
+  if(type==='k') return ev.length===4&&Number.isInteger(a)&&a>=-1&&a<fighters.length&&Number.isInteger(rest[0])&&rest[0]>=0&&rest[0]<fighters.length;
+  return ['a','q','e'].includes(type)&&ev.length===11&&Number.isInteger(a)&&a>=0&&a<fighters.length&&rest.length===8&&rest.every(Number.isFinite);
+}
 function replay(events){
+  if(!Array.isArray(events)) return;
   for(const ev of events){
+    if(!validReplayEvent(ev)) continue;
     const [seq,type,a,...rest]=ev;
     if(!(seq>net.seen)) continue;
     net.seen=seq;
     if(type==='h'){const t=fighters[a];if(t) floatText(t.x,t.y+2.2,t.z,String(num(rest[0])),t===player?'#ff7070':'#fff');continue;}
-    if(type==='k'){const t=fighters[rest[0]];if(t){feed(fighters[a],t);burst(t.x,t.y+1,t.z,t.d.color,2.5);}continue;}
+    if(type==='k'){const t=fighters[rest[0]],from=fighters[a];if(t){if(from)feed(from,t);burst(t.x,t.y+1,t.z,t.d.color,2.5);}continue;}
     const f=fighters[a],fn={a:attack,q:skillQ,e:skillE}[type];
     if(!f||!fn) continue;
     const [face,x,y,z,squared,series,x_,seriesT]=rest.map(n=>num(n,100));
