@@ -4,6 +4,31 @@ const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
+const WebSocket = require('ws');
+
+function waitForMessage(ws, predicate, timeout = 3000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      ws.off('message', onMessage);
+      ws.off('error', onError);
+      reject(new Error('timed out waiting for WebSocket message'));
+    }, timeout);
+    const finish = (fn, value) => {
+      clearTimeout(timer);
+      ws.off('message', onMessage);
+      ws.off('error', onError);
+      fn(value);
+    };
+    const onMessage = raw => {
+      let message;
+      try { message = JSON.parse(raw.toString()); } catch { return; }
+      if (predicate(message)) finish(resolve, message);
+    };
+    const onError = error => finish(reject, error);
+    ws.on('message', onMessage);
+    ws.once('error', onError);
+  });
+}
 
 async function freePort() {
   const probe = net.createServer();
@@ -29,6 +54,10 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
     if (child.exitCode === null && !child.killed) child.kill('SIGTERM');
   });
 
+  let host;
+  let guest;
+  t.after(() => { host?.close(); guest?.close(); });
+
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
   for (let i = 0; i < 80; i++) {
@@ -48,4 +77,42 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   const malformed = await fetch(base + '//');
   assert.equal(malformed.status, 400);
   assert.equal(await malformed.text(), 'Bad Request');
+
+  const wsUrl = `ws://127.0.0.1:${port}/ws`;
+  host = new WebSocket(wsUrl);
+  const hostWelcome = waitForMessage(host, message => message.type === 'welcome');
+  await new Promise((resolve, reject) => {
+    host.once('open', resolve);
+    host.once('error', reject);
+  });
+  host.send(JSON.stringify({ type: 'join', room: 'arena-abcde', role: 'host' }));
+  assert.equal((await hostWelcome).type, 'welcome');
+
+  guest = new WebSocket(wsUrl);
+  const guestWelcome = waitForMessage(guest, message => message.type === 'welcome');
+  await new Promise((resolve, reject) => {
+    guest.once('open', resolve);
+    guest.once('error', reject);
+  });
+  guest.send(JSON.stringify({ type: 'join', room: 'arena-abcde', role: 'client' }));
+  assert.equal((await guestWelcome).type, 'welcome');
+
+  const hostPresence = waitForMessage(guest, message =>
+    message.type === 'peers' && message.peers.some(peer => peer.presence.host === true));
+  host.send(JSON.stringify({ type: 'presence', presence: { nick: 'Host', kind: 'root2' } }));
+  await hostPresence;
+
+  const guestInput = { m: 'match-1', mx: 1, mz: 0, a: 1, f: 0,
+    x: 2, y: 0, z: -2, q: 0, e: 0, j: 1 };
+  const relayedInput = waitForMessage(host, message =>
+    message.type === 'peers' && message.peers.some(peer =>
+      peer.presence.nick === 'Guest' && peer.inputSeq === 1 && peer.presence.host === false));
+  guest.send(JSON.stringify({ type: 'presence', presence: {
+    nick: 'Guest', kind: 'root2', host: true, inp: guestInput
+  } }));
+  const peers = await relayedInput;
+  const relayedGuest = peers.peers.find(peer => peer.presence.nick === 'Guest');
+  assert.deepEqual(relayedGuest.presence.inp, guestInput);
+  assert.equal(relayedGuest.presence.host, false);
+  assert.equal(relayedGuest.inputSeq, 1);
 });
