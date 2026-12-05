@@ -1,7 +1,7 @@
 'use strict';
 
 const ALLOWED_PRESENCE = new Set(['nick', 'kind', 'inp', 'g']);
-const INPUT_KEYS = new Set(['m', 'mx', 'mz', 'a', 'f', 'x', 'y', 'z', 'q', 'e', 'j']);
+const INPUT_KEYS = new Set(['m', 'mx', 'mz', 'a', 'f', 'x', 'y', 'z', 'q', 'e', 'j', 'p']);
 
 function isPlainObject(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -50,6 +50,7 @@ function validInput(input) {
   for (const key of ['x', 'y', 'z']) if (typeof input[key] !== 'number' || !Number.isFinite(input[key]) || Math.abs(input[key]) > 10000) return false;
   for (const key of ['a', 'f']) if (![0, 1, false, true].includes(input[key])) return false;
   for (const key of ['q', 'e', 'j']) if (!Number.isSafeInteger(input[key]) || input[key] < 0 || input[key] > 1e9) return false;
+  if (input.p !== undefined && (!Number.isSafeInteger(input.p) || input.p < 1 || input.p > 1e9)) return false;
   return true;
 }
 
@@ -86,6 +87,9 @@ function validGame(game) {
       ![0, 1].includes(game.o) || !Number.isInteger(game.w) || game.w < -1 || game.w > 7) return false;
   if (!Array.isArray(game.r) || !Array.isArray(game.f) || game.r.length > 8 || game.f.length > 8 || game.r.length !== game.f.length) return false;
   if (!Array.isArray(game.e) || game.e.length > 40) return false;
+  if (game.a !== undefined && (!Array.isArray(game.a) || game.a.length > 8 ||
+      !game.a.every(row => Array.isArray(row) && row.length === 2 && typeof row[0] === 'string' &&
+        row[0].length <= 64 && Number.isSafeInteger(row[1]) && row[1] >= 1 && row[1] <= 1e9))) return false;
   for (const row of game.r) {
     if (!Array.isArray(row) || row.length !== 4 ||
         !(typeof row[0] === 'string' && row[0].length <= 64) ||
