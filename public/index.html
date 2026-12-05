@@ -104,6 +104,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 
 <script src="/arena-geometry.js"></script>
 <script src="/arena-movement.js"></script>
+<script src="/arena-world.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -225,21 +226,9 @@ curve(x=>Math.exp(x/2)-2,0xff5a5a,[0,3,34],Math.PI);
 let fighters=[],effects=[],walls=[],texts=[],player=null;
 let state='menu',time=0,diff=1,winner=null;
 
-function groundAt(x,z,r,y){
-  let g=0;
-  for(const b of blocks) if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35) g=Math.max(g,b.h);
-  return g;
-}
-function blocked(x,z,y,r=.55){
-  for(const b of blocks) if(b.h>y+.35&&x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1) return true;
-  for(const w of walls){
-    const dx=x-w.x,dz=z-w.z;
-    if(Math.abs(dx*w.nx+dz*w.nz)<r+.25&&Math.abs(-dx*w.nz+dz*w.nx)<w.half&&y<w.h) return true;
-  }
-  return false;
-}
-const solidAt=(x,y,z,own)=>blocks.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&y<b.h)||
-  walls.some(w=>w.owner!==own&&y<w.h&&Math.abs((x-w.x)*w.nx+(z-w.z)*w.nz)<.35&&Math.abs(-(x-w.x)*w.nz+(z-w.z)*w.nx)<w.half);
+function groundAt(x,z,r,y){return ArenaWorld.groundAt(x,z,r,y,blocks);}
+function blocked(x,z,y,r=.55){return ArenaWorld.blocked(x,z,y,r,blocks,walls);}
+const solidAt=(x,y,z,own)=>ArenaWorld.solidAt(x,y,z,own,blocks,walls);
 function sees(a,b){
   for(let i=1;i<20;i++){const t=i/20;
     if(solidAt(a.x+(b.x-a.x)*t,a.y+1+(b.y-a.y)*t,a.z+(b.z-a.z)*t,a)) return false;}
