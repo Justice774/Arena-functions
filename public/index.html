@@ -1064,7 +1064,7 @@ function makePeerRooms(){
       return {
         peers(){
           self.presence=ownPresence;
-          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},updatedAt:p.updatedAt||0,sameTab:false,kind:'player'}))];
+          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},updatedAt:p.updatedAt||0,inputReceivedAt:p.inputReceivedAt,sameTab:false,kind:'player'}))];
         },
         presence(patch){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
@@ -1118,7 +1118,6 @@ function leaveTeam(message){
 function lobbyTick(){
   if(!net) return;
   if(net.room.isClosed()){
-    const wasHost=net.role==='host';
     leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
     toMenu();
     return;
