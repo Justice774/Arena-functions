@@ -67,7 +67,7 @@ function validGame(game) {
         !(typeof row[0] === 'string' && row[0].length <= 64) ||
         typeof row[1] !== 'string' || row[1].length > 16 ||
         typeof row[2] !== 'string' || row[2].length > 14 ||
-        !Number.isFinite(row[3])) return false;
+        !(row[3] === null || Number.isFinite(row[3]))) return false;
   }
   for (const row of game.f) {
     if (!Array.isArray(row) || row.length !== 17 ||
@@ -89,9 +89,11 @@ function validatePresence(incoming, role) {
       if (typeof value !== 'string' || value.length > 16) return null;
       patch.kind = value;
     } else if (key === 'inp') {
+      if (value === null && role === 'host') continue;
       if (role !== 'client' || !validInput(value)) return null;
       patch.inp = value;
     } else if (key === 'g') {
+      if (value === null && role === 'client') continue;
       if (role !== 'host' || !validGame(value)) return null;
       patch.g = value;
     }
