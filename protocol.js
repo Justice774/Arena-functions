@@ -79,6 +79,7 @@ function validGameEvent(event, fighterCount) {
 function validGame(game) {
   if (!isPlainObject(game) || !isBoundedJson(game, 8, 2500)) return false;
   if (typeof game.id !== 'string' || game.id.length > 64) return false;
+  if (game.v !== undefined && (!Number.isSafeInteger(game.v) || game.v < 1 || game.v > 1e9)) return false;
   if (!['frags', 'time'].includes(game.m) || ![0, 1].includes(game.c) ||
       typeof game.l !== 'number' || !Number.isFinite(game.l) ||
       typeof game.t !== 'number' || !Number.isFinite(game.t) ||
