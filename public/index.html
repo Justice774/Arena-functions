@@ -1150,6 +1150,9 @@ function reconnectGuest(){
       const room=await rooms.join('arena-'+current.code.toLowerCase(),'client');
       if(net!==current){room.leave().catch(()=>{});return;}
       current.room=room;current.reconnecting=false;current.awaitingNextMatch=true;
+      current.count={q:0,e:0,j:0};
+      for(const key of Object.keys(keys)) keys[key]=false;
+      firing=false;jumpPressed=false;touch.x=touch.y=0;aimPad.active=false;
       current.matchId=null;current.game=null;current.applied=null;
       current.hostSeen=performance.now();current.found=false;
       current.hostSnapshotId=null;current.hostSnapshotV=null;current.hostStalled=false;
