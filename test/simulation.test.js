@@ -687,3 +687,68 @@ test('|x| spear rays bounce from a hostile wall instead of hitting through it', 
   assert.equal(room.events.some(event => event.type === 'spear_hit'), false);
   assert.ok(room.events.some(event => event.type === 'damage') === false);
 });
+
+test('x² basic attack creates a delayed square zone with a three-step series', () => {
+  const room = new MatchRoom({ id: 'room-sq-zone' });
+  const attacker = room.addPlayer({ id: 'sq', kind: 'sq', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 1.5, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.zones.length, 1);
+  assert.equal(room.zones[0].square, true);
+  assert.equal(room.zones[0].r, 0.9);
+  assert.equal(attacker.series, 1);
+  assert.equal(room.snapshot().zones.length, 1);
+  for (let i = 0; i < 34; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp - 10);
+  assert.ok(room.events.some(event => event.type === 'zone_hit' && event.targetId === target.id));
+});
+
+test('x² square series advances radius and damage, then resets after timeout', () => {
+  const room = new MatchRoom({ id: 'room-sq-series' });
+  const attacker = room.addPlayer({ id: 'sq', kind: 'sq' });
+  room.start();
+  attacker.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 5, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  room.submitInput(attacker.id, input(2, { aimX: 5, aimZ: 0, actions: [{ seq: 2, type: 'attack' }] }), 1000);
+  room.step(STEP_SECONDS, 1010);
+  assert.equal(room.zones[1].r, 1.4);
+  assert.equal(room.zones[1].damage, 24);
+  room.elapsed += 3;
+  room.submitInput(attacker.id, input(3, { aimX: 5, aimZ: 0, actions: [{ seq: 3, type: 'attack' }] }), 5000);
+  room.step(STEP_SECONDS, 5010);
+  assert.equal(attacker.series, 1);
+  assert.equal(room.zones[2].r, 0.9);
+});
+
+test('tan Q creates three shared-once pillar lanes and each fighter is hit only once', () => {
+  const room = new MatchRoom({ id: 'room-tan-pillars' });
+  const attacker = room.addPlayer({ id: 'tan', kind: 'tan', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 2.7, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.zones.length, 12);
+  assert.ok(room.zones.every(zone => zone.once instanceof Set));
+  for (let i = 0; i < 40; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(room.events.filter(event => event.type === 'zone_hit' && event.targetId === target.id).length, 1);
+  assert.ok(target.hp < target.maxHp);
+});
+
+test('x² zone damage still obeys the central hostile-wall gate', () => {
+  const room = new MatchRoom({ id: 'room-sq-zone-wall' });
+  const attacker = room.addPlayer({ id: 'sq', kind: 'sq', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 1.5, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 34; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
+});
