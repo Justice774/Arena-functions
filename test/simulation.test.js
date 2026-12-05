@@ -713,15 +713,17 @@ test('x² square series advances radius and damage, then resets after timeout', 
   attacker.shield = 0;
   room.submitInput(attacker.id, input(1, { aimX: 5, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  room.submitInput(attacker.id, input(2, { aimX: 5, aimZ: 0, actions: [{ seq: 2, type: 'attack' }] }), 1000);
-  room.step(STEP_SECONDS, 1010);
-  assert.equal(room.zones[1].r, 1.4);
-  assert.equal(room.zones[1].damage, 24);
-  room.elapsed += 3;
-  room.submitInput(attacker.id, input(3, { aimX: 5, aimZ: 0, actions: [{ seq: 3, type: 'attack' }] }), 5000);
-  room.step(STEP_SECONDS, 5010);
+  for (let i = 0; i < 55; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  room.submitInput(attacker.id, input(2, { aimX: 5, aimZ: 0, actions: [{ seq: 2, type: 'attack' }] }), 1100);
+  room.step(STEP_SECONDS, 1110);
+  assert.equal(attacker.series, 2);
+  assert.equal(room.zones[0].r, 1.4);
+  assert.equal(room.zones[0].damage, 24);
+  for (let i = 0; i < 160; i++) room.step(STEP_SECONDS, 1200 + i * 16);
+  room.submitInput(attacker.id, input(3, { aimX: 5, aimZ: 0, actions: [{ seq: 3, type: 'attack' }] }), 4000);
+  room.step(STEP_SECONDS, 4010);
   assert.equal(attacker.series, 1);
-  assert.equal(room.zones[2].r, 0.9);
+  assert.equal(room.zones[0].r, 0.9);
 });
 
 test('tan Q creates three shared-once pillar lanes and each fighter is hit only once', () => {
