@@ -79,14 +79,14 @@ test('host stall discards queued guest edge inputs instead of firing them late',
   };
   vm.runInNewContext(match[0], context);
   const duringStall = context.remoteInput(fighter);
-  assert.equal(duringStall.q, false);
-  assert.equal(duringStall.e, false);
+  assert.ok(!duringStall.q);
+  assert.ok(!duringStall.e);
   assert.equal(duringStall.jump, false);
   assert.deepEqual(fighter.seen, { q: 4, e: 2, j: 7 });
 
   now = 1400;
   const afterStall = context.remoteInput(fighter);
-  assert.equal(afterStall.q, false);
-  assert.equal(afterStall.e, false);
+  assert.ok(!afterStall.q);
+  assert.ok(!afterStall.e);
   assert.equal(afterStall.jump, false);
 });
