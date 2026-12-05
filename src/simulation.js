@@ -255,6 +255,33 @@ class MatchRoom {
     }
   }
 
+  attackSinWhip(fighter) {
+    const wave = Math.abs(Math.sin(2 * this.elapsed));
+    const crest = wave > 0.9;
+    const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
+    const maxDistance = 9, width = 1.2;
+    const hit = new Set();
+    for (let distance = 0.6; distance <= maxDistance; distance += 0.3) {
+      const offset = Math.sin(distance * 1.8) * 0.9 * Math.min(1, distance / 2);
+      const x = fighter.x + nx * distance + nz * offset;
+      const z = fighter.z + nz * distance - nx * offset;
+      if (solidAt(x, fighter.y + 1, z, fighter.id, this.blocks, this.walls)) break;
+      for (const target of this.fighters.values()) {
+        if (target === fighter || !target.alive || target.shield > 0 || hit.has(target.id) ||
+            Math.abs(target.y - fighter.y) > 2.2 ||
+            Math.hypot(target.x - x, target.z - z) > width) continue;
+        hit.add(target.id);
+        const rawDamage = crest ? 24 : 8 + 5 * wave;
+        this.applyDamage({
+          attackerId: fighter.id, targetId: target.id, amount: rawDamage,
+          origin: { x: fighter.x, y: fighter.y + 1, z: fighter.z }
+        });
+        this.events.push({ tick: this.tick, type: 'whip_hit', attackerId: fighter.id, targetId: target.id, crest });
+      }
+    }
+    return hit.size;
+  }
+
   attackInversePull(fighter) {
     const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
     const maxDistance = 11, width = 1.05, step = 0.3;
@@ -290,6 +317,7 @@ class MatchRoom {
     if (action.type === 'jump') return;
     if (action.type === 'attack') {
       if (fighter.kind === 'inv') this.attackInversePull(fighter);
+      if (fighter.kind === 'sin') this.attackSinWhip(fighter);
       if (fighter.kind === 'exp') this.projectiles.push({
         id: ++this.projectileSeq, type: 'heat', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
         angle: fighter.face, distance: 0.6, maxDistance: 9, speed: 28, width: 1.05
