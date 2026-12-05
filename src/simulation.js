@@ -253,12 +253,13 @@ class MatchRoom {
     for (const wall of expiredWalls) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: wall.owner, expiresAt: wall.expiresAt });
     for (const fighter of this.fighters.values()) {
       if (!fighter.alive) {
-        if (fighter.respawnAt !== null && this.elapsed >= fighter.respawnAt) this.respawn(fighter);
+        if (fighter.respawnAt !== null && this.elapsed + 1e-9 >= fighter.respawnAt) this.respawn(fighter);
         else continue;
         continue;
       }
       if (fighter.bot) continue;
       if (fighter.shield > 0) fighter.shield = Math.max(0, fighter.shield - dt);
+      if (fighter.shield < 1e-9) fighter.shield = 0;
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       const input = fighter.input;
