@@ -187,3 +187,51 @@ test('server heals the attacker by 30 after a kill', () => {
   assert.equal(attacker.kills, 1);
   assert.equal(attacker.hp, 80);
 });
+
+test('sequenced action commands survive a later button-release packet', () => {
+  const room = new MatchRoom({ id: 'room-action-edge' });
+  room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  assert.equal(room.submitInput('p1', input(1, { actions: [{ seq: 1, type: 'skillQ' }] }), 100), true);
+  assert.equal(room.submitInput('p1', input(2, { actions: [] }), 101), true);
+  room.step(STEP_SECONDS, 110);
+  const action = room.events.find(event => event.actionSeq === 1);
+  assert.equal(action.action, 'skillQ');
+  assert.equal(room.snapshot().fighters[0].actionAck, 1);
+});
+
+test('repeated action packets are acknowledged but never execute twice', () => {
+  const room = new MatchRoom({ id: 'room-action-dedupe' });
+  room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  room.submitInput('p1', input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.submitInput('p1', input(2, { actions: [{ seq: 1, type: 'attack' }] }), 101);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.events.filter(event => event.actionSeq === 1).length, 1);
+});
+
+test('reliable jump action is processed even when the current jump button is released', () => {
+  const room = new MatchRoom({ id: 'room-action-jump' });
+  const fighter = room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  room.submitInput('p1', input(1, { actions: [{ seq: 1, type: 'jump' }] }), 100);
+  room.submitInput('p1', input(2, { actions: [] }), 101);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(fighter.vy > 0);
+});
+
+test('rejects malformed or unordered action commands', () => {
+  assert.equal(validateInput(input(1, { actions: [{ seq: 1, type: 'skillQ', extra: true }] })), false);
+  assert.equal(validateInput(input(1, { actions: [{ seq: 2, type: 'skillQ' }, { seq: 1, type: 'skillE' }] })), false);
+  assert.equal(validateInput(input(1, { actions: [{ seq: 1, type: 'teleport' }] })), false);
+  assert.equal(validateInput(input(1, { actions: Array(9).fill({ seq: 1, type: 'attack' }) })), false);
+});
+
+test('stale client input discards queued actions instead of firing them late', () => {
+  const room = new MatchRoom({ id: 'room-action-stale' });
+  room.addPlayer({ id: 'p1', name: 'Player' });
+  room.start();
+  room.submitInput('p1', input(1, { actions: [{ seq: 1, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 1000);
+  assert.equal(room.events.some(event => event.actionSeq === 1), false);
+});
