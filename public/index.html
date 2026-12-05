@@ -1041,7 +1041,7 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false;
+      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,lastMessageAt=performance.now();
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
@@ -1050,6 +1050,7 @@ function makePeerRooms(){
       });
       ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
       ws.addEventListener('message',ev=>{
+        lastMessageAt=performance.now();
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
           selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
@@ -1072,7 +1073,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
-        isClosed(){return closed||ws.readyState!==WebSocket.OPEN;},
+        isClosed(){return closed||ws.readyState!==WebSocket.OPEN||performance.now()-lastMessageAt>5000;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
