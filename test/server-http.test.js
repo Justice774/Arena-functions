@@ -59,7 +59,7 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   let invalid;
   let idle;
   let forbidden;
-  t.after(() => { host?.close(); guest?.close(); invalid?.close(); idle?.close(); forbidden?.close(); });
+  t.after(() => { host?.close(); guest?.close(); invalid?.close(); idle?.close(); });
 
   const base = `http://127.0.0.1:${port}`;
   let ready = false;
