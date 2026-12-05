@@ -381,3 +381,82 @@ test('time mode returns a draw when kills and deaths are tied', () => {
   assert.equal(room.status, 'over');
   assert.equal(room.winnerId, null);
 });
+
+test('1/x E creates a server-owned wall aligned to the fighter aim', () => {
+  const room = new MatchRoom({ id: 'room-inv-wall' });
+  const fighter = room.addPlayer({ id: 'inv', kind: 'inv', x: 0, z: 0 });
+  room.start();
+  room.submitInput('inv', input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.walls.length, 1);
+  assert.equal(room.walls[0].owner, 'inv');
+  assert.ok(Math.abs(room.walls[0].x - 2.4) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].nx - 1) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].h - (fighter.y + 2.6)) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].expiresAt - (4 + STEP_SECONDS)) < 1e-10);
+});
+
+test('server 1/x wall blocks hostile damage but not its owner', () => {
+  const room = new MatchRoom({ id: 'room-inv-wall-gate' });
+  const owner = room.addPlayer({ id: 'owner', kind: 'inv', x: -1, z: 0 });
+  const enemy = room.addPlayer({ id: 'enemy', kind: 'root2', x: 2.2, z: 0 });
+  const other = room.addPlayer({ id: 'other', kind: 'sin', x: -2.2, z: 0 });
+  room.start();
+  owner.shield = 0; enemy.shield = 0; other.shield = 0;
+  room.submitInput(owner.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.walls.length, 1);
+  assert.ok(Math.abs(room.walls[0].baseY - owner.y) < 1e-10);
+  assert.ok(Math.abs(room.walls[0].x - 1.4) < 1e-10);
+  const { segmentBlockedByBarrier } = require('../src/arena-geometry');
+  assert.equal(segmentBlockedByBarrier(
+    { x: other.x, y: other.y + 1, z: other.z },
+    { x: enemy.x, y: enemy.y + 1, z: enemy.z },
+    room.walls[0]
+  ), true);
+  assert.equal(room.applyDamage({ attackerId: other.id, targetId: enemy.id, amount: 20 }), false);
+  assert.equal(room.walls[0].owner, owner.id);
+  const { segmentBlockedByAnyBarrier } = require('../src/arena-geometry');
+  assert.equal(segmentBlockedByAnyBarrier(
+    { x: owner.x, y: owner.y + 1, z: owner.z },
+    { x: enemy.x, y: enemy.y + 1, z: enemy.z },
+    room.walls, owner.id
+  ), false);
+  assert.equal(owner.alive, true);
+  assert.equal(enemy.alive, true);
+  assert.equal(enemy.shield, 0);
+  assert.equal(room.status, 'playing');
+  assert.equal(room.applyDamage({ attackerId: owner.id, targetId: enemy.id, amount: 20 }), true);
+});
+
+test('1/x Q teleports along aim to a reachable safe point', () => {
+  const room = new MatchRoom({ id: 'room-inv-teleport' });
+  const fighter = room.addPlayer({ id: 'inv', kind: 'inv', x: 0, z: 0 });
+  room.start();
+  room.submitInput('inv', input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(fighter.x > 8.5 && fighter.x <= 10);
+  assert.ok(room.events.some(event => event.type === 'teleport' && event.playerId === 'inv'));
+});
+
+test('class E/Q abilities apply server-owned defensive states', () => {
+  const room = new MatchRoom({ id: 'room-class-ability-states' });
+  const root2 = room.addPlayer({ id: 'root2', kind: 'root2' });
+  const sin = room.addPlayer({ id: 'sin', kind: 'sin' });
+  const sq = room.addPlayer({ id: 'sq', kind: 'sq' });
+  const exp = room.addPlayer({ id: 'exp', kind: 'exp' });
+  const abs = room.addPlayer({ id: 'abs', kind: 'abs' });
+  const tan = room.addPlayer({ id: 'tan', kind: 'tan' });
+  room.start();
+  for (const fighter of [root2, sin, sq, exp, abs, tan]) fighter.shield = 0;
+  for (const [fighter, type] of [[root2, 'skillE'], [sin, 'skillE'], [sq, 'skillE'], [exp, 'skillE'], [abs, 'skillQ'], [tan, 'skillE']]) {
+    room.submitInput(fighter.id, input(1, { actions: [{ seq: 1, type }] }), 100);
+  }
+  room.step(STEP_SECONDS, 110);
+  assert.equal(root2.squared, 2);
+  assert.ok(sin.shield > 1.2 && sin.boost > 1.2);
+  assert.ok(sq.guard > 2.4);
+  assert.ok(exp.keep > 3.9);
+  assert.ok(abs.absorb > 1.4);
+  assert.ok(tan.echo > 3.9);
+});
