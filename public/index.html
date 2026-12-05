@@ -1105,7 +1105,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null,snapshotSeq:0,lastReplaySnapshotSeq:0,hostStallUntil:0};
+  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,lastInputAt:0,since:performance.now(),hostSeen:performance.now(),game:null,snapshotSeq:0,lastReplaySnapshotSeq:0,lastReplayRestartSignature:null,hostStallUntil:0};
   send({nick:myNick(),kind:chosen,host:role==='host',inp:null,g:null});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=role!=='host';
@@ -1225,7 +1225,7 @@ function readHost(g){
   if(me<0){say('Бой уже идёт. Дождись следующего.');return;}
   if(g.id!==net.matchId){
     if(g.o) return;
-    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;
+    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;
     const roster=g.r.slice(0,8);
     startMatch(()=>{
       roster.forEach((r,i)=>{const f=addFighter(kindOf(r[1]),clean(r[2])||'Игрок',false);f.team=num(r[3]);if(i===me) player=f;});
@@ -1293,11 +1293,18 @@ function replay(events,snapshotSeq){
       if(replayEvents[i][0]<=replayEvents[i-1][0]) restartAt=i;
     }
     if(restartAt>=0){
+      const signature=`${replayEvents[restartAt-1][0]}>${replayEvents[restartAt][0]}`;
       replayEvents=replayEvents.slice(restartAt);
-      net.seen=0;
-    }else if(replayEvents.length&&replayEvents.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>replayEvents[i-1][0]))){
-      // The outlier has aged out of the host's rolling event log.
-      net.seen=0;
+      // Keep filtering the same outlier on every snapshot, but reset the
+      // cursor only once for this exact sequence break.
+      if(net.lastReplayRestartSignature!==signature) net.seen=0;
+      net.lastReplayRestartSignature=signature;
+    }else{
+      net.lastReplayRestartSignature=null;
+      if(replayEvents.length&&replayEvents.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>replayEvents[i-1][0]))){
+        // The outlier has aged out of the host's rolling event log.
+        net.seen=0;
+      }
     }
     net.lastReplaySnapshotSeq=snapshotSeq;
   }
