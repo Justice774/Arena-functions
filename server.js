@@ -97,6 +97,7 @@ wss.on('connection', ws => {
         return send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
       }
       ws.room = room;
+      ws.role = msg.role;
       room.clients.add(ws);
       send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room) });
       broadcastPeers(room);
@@ -110,8 +111,11 @@ wss.on('connection', ws => {
       const patch = msg.presence;
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
+      // Send only the changed peer instead of rebroadcasting the full room snapshot.
+      // This keeps frequent movement/state updates from multiplying payload size by room size.
+      const update = { type:'peer_update', peer:{ id:ws.clientId, presence:ws.presence } };
       for (const client of room.clients) {
-        if (client !== ws) send(client, { type:'peers', peers:snapshot(room) });
+        if (client !== ws) send(client, update);
       }
     } else if (msg.type === 'leave') {
       removeClient(ws);
