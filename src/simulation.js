@@ -377,7 +377,7 @@ class MatchRoom {
           const angle = dash.t < dash.dur / 2 ? dash.a : dash.b;
           moveX = Math.sin(angle); moveZ = Math.cos(angle); speed = dash.speed;
           for (const target of this.fighters.values()) {
-            if (target === fighter || !target.alive || target.bot === fighter.bot || dash.hit.includes(target.id)) continue;
+            if (target === fighter || !target.alive || dash.hit.includes(target.id)) continue;
             if (Math.hypot(target.x - fighter.x, target.z - fighter.z) < 1.8 && Math.abs(target.y - fighter.y) < 2) {
               dash.hit.push(target.id);
               this.applyDamage({ attackerId: fighter.id, targetId: target.id, amount: dash.damage,
