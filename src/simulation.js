@@ -116,7 +116,7 @@ class MatchRoom {
 
   addBarrier({ ownerId, x, z, nx, nz, half = 3, height = 2.6, baseY = 0, duration = 4 }) {
     if (!this.fighters.has(ownerId) ||
-        ![x, z, nx, nz, half, h, baseY, duration].every(Number.isFinite) ||
+        ![x, z, nx, nz, half, height, baseY, duration].every(Number.isFinite) ||
         Math.hypot(nx, nz) < 1e-9 || half <= 0 || half > 20 ||
         height <= 0 || height > 20 || ownerId === undefined || duration <= 0 || duration > 30) {
       throw new TypeError('Invalid barrier geometry or owner');
