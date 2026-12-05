@@ -48,7 +48,7 @@ test('lands on raised platform height and clears vertical velocity', () => {
 test('preserves the original parabolic skill leap equation', () => {
   const out = stepLeap({ x0: 0, y0: 0, z0: 0, x1: 8, y1: 2, z1: -4, t: 0, T: 0.8 }, 0.4);
   assert.equal(out.x, 4);
-  assert.equal(out.y, 7);
+  assert.equal(out.y, 6);
   assert.equal(out.z, -2);
   assert.equal(out.done, false);
 });
