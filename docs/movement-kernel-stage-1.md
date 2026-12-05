@@ -19,8 +19,8 @@ The browser loads `public/arena-movement.js`; Node imports the exact same file t
 
 ## Not included yet
 
-This is a movement extraction, not the completed server-authoritative game. Ability cooldowns, combat, hit resolution, walls/obstacle world representation, bots, respawn, and authoritative input handling remain to be extracted. The legacy `src/simulation.js` is still a prototype and must not replace the live game loop.
+This is the first extraction layer, not the completed server-authoritative game. `src/simulation.js` now uses the same movement and world modules, initializes fighters at the actual platform height, detects jump presses as edges, owns dynamic wall lifetime, and applies server-side damage occlusion. Server wall height is relative to the owner's current platform, matching the browser's `owner.y + 2.6` behavior. The live WebSocket room flow still relays host snapshots and does not yet instantiate `MatchRoom`; combat formulas for all seven classes, ability cooldowns, bots, respawn and match lifecycle remain to be moved.
 
 ## Verification
 
-Unit tests cover movement parity cases and static integration tests verify that the browser uses the shared kernel. CI must run before this draft is considered ready.
+Unit and static integration tests cover movement parity, collision order, terrain, wall bounds/ownership/expiry, server damage occlusion, and browser module wiring. GitHub Actions has run the suite; the latest commit is awaiting its final result.
