@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { performance } = require('perf_hooks');
 const { WebSocketServer, WebSocket } = require('ws');
 const { validatePresence, safePathname } = require('./protocol');
 const { AuthoritativeRoomManager } = require('./src/authoritative-rooms');
@@ -179,8 +180,12 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => { clearTimeout(ws.joinTimer); removeClient(ws); });
 });
 
+let lastSimulationTime = performance.now();
 setInterval(() => {
-  authoritativeTransport.advance(1 / 60, Date.now());
+  const now = performance.now();
+  const elapsedSeconds = Math.max(0, (now - lastSimulationTime) / 1000);
+  lastSimulationTime = now;
+  authoritativeTransport.advance(elapsedSeconds, Date.now());
 }, 1000 / 60).unref();
 
 setInterval(() => {
