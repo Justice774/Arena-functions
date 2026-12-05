@@ -115,4 +115,10 @@ test('HTTP server safely serves root and rejects a double-slash path', { timeout
   assert.deepEqual(relayedGuest.presence.inp, guestInput);
   assert.equal(relayedGuest.presence.host, false);
   assert.equal(relayedGuest.inputSeq, 1);
+
+  const guestClosed = new Promise(resolve => guest.once('close', code => resolve(code)));
+  for (let i = 0; i < 140; i++) {
+    guest.send(JSON.stringify({ type: 'presence', presence: { nick: 'Guest', kind: 'root2' } }));
+  }
+  assert.equal(await guestClosed, 1008, 'excessive message rates should close the client connection');
 });
