@@ -1283,16 +1283,25 @@ function validReplayEvent(ev){
 }
 function replay(events,snapshotSeq){
   if(!Array.isArray(events)) return;
-  // WebSocket snapshots are ordered. If a newer snapshot's entire valid
-  // event window is below the cursor, the cursor was poisoned by an outlier
-  // (or the host restarted its per-match counter); resync to this window.
+  let replayEvents=events.filter(validReplayEvent);
+  // Snapshot event arrays preserve host insertion order. A descending
+  // sequence marks an outlier/host counter reset; replay only the fresh
+  // increasing suffix instead of letting the outlier poison the cursor.
   if(Number.isSafeInteger(snapshotSeq)&&snapshotSeq>net.lastReplaySnapshotSeq){
-    const valid=events.filter(validReplayEvent);
-    if(valid.length&&valid.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>valid[i-1][0]))) net.seen=0;
+    let restartAt=-1;
+    for(let i=1;i<replayEvents.length;i++){
+      if(replayEvents[i][0]<=replayEvents[i-1][0]) restartAt=i;
+    }
+    if(restartAt>=0){
+      replayEvents=replayEvents.slice(restartAt);
+      net.seen=0;
+    }else if(replayEvents.length&&replayEvents.every((ev,i)=>ev[0]<net.seen&&(i===0||ev[0]>replayEvents[i-1][0]))){
+      // The outlier has aged out of the host's rolling event log.
+      net.seen=0;
+    }
     net.lastReplaySnapshotSeq=snapshotSeq;
   }
-  for(const ev of events){
-    if(!validReplayEvent(ev)) continue;
+  for(const ev of replayEvents){
     const [seq,type,a,...rest]=ev;
     if(!(seq>net.seen)) continue;
     net.seen=seq;
