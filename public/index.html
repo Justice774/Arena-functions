@@ -1127,9 +1127,39 @@ function trackHostSnapshot(host,now){
   }
   return now-(net.hostSnapshotAt||now)>1800;
 }
+function reconnectGuest(){
+  if(!net||net.role!=='client'||net.reconnecting) return;
+  const current=net;
+  current.reconnecting=true;
+  current.reconnectDeadline=performance.now()+20000;
+  say('Связь потеряна. Пытаюсь переподключиться…');
+  const attempt=async()=>{
+    if(net!==current) return;
+    if(performance.now()>current.reconnectDeadline){
+      current.reconnecting=false;
+      leaveTeam('Не удалось восстановить связь. Проверь интернет и подключись к комнате заново.');
+      toMenu();
+      return;
+    }
+    try{
+      const room=await rooms.join('arena-'+current.code.toLowerCase(),'client');
+      if(net!==current){room.leave().catch(()=>{});return;}
+      current.room=room;current.reconnecting=false;current.awaitingNextMatch=true;
+      current.matchId=null;current.game=null;current.applied=null;
+      current.hostSeen=performance.now();current.found=false;
+      current.hostSnapshotId=null;current.hostSnapshotV=null;current.hostStalled=false;
+      room.presence({nick:myNick(),kind:chosen,host:false,inp:null,g:null}).catch(()=>{});
+      say('Связь восстановлена. Ты вернулся в комнату; следующий матч начнётся автоматически.');
+    }catch(e){
+      if(net===current&&performance.now()<=current.reconnectDeadline) setTimeout(attempt,1000);
+    }
+  };
+  attempt();
+}
 function lobbyTick(){
   if(!net) return;
   if(net.room.isClosed()){
+    if(net.role==='client'){reconnectGuest();return;}
     leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
     toMenu();
     return;
@@ -1235,10 +1265,10 @@ function dropFighter(f){f.gone=true;f.alive=false;f.dead=1e9;f.mesh.g.visible=fa
 function readHost(g){
   if(!g||!Array.isArray(g.r)||!Array.isArray(g.f)) return;
   const me=g.r.findIndex(r=>r[0]===net.room.peers().find(p=>p.sameTab)?.peer);
-  if(me<0){say('Бой уже идёт. Дождись следующего.');return;}
+  if(me<0){if(!net.awaitingNextMatch)say('Бой уже идёт. Дождись следующего.');return;}
   if(g.id!==net.matchId){
     if(g.o) return;
-    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;
+    net.matchId=g.id;net.seen=0;net.lastReplaySnapshotSeq=0;net.lastReplayRestartSignature=null;net.awaitingNextMatch=false;
     const roster=g.r.slice(0,8);
     startMatch(()=>{
       roster.forEach((r,i)=>{const f=addFighter(kindOf(r[1]),clean(r[2])||'Игрок',false);f.team=num(r[3]);if(i===me) player=f;});
