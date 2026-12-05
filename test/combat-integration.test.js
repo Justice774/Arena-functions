@@ -15,7 +15,7 @@ test('browser loads shared class rules before declaring KINDS', () => {
 
 test('all seven browser classes read HP, damage and cooldown balance from shared rules', () => {
   for (const kind of ['root2', 'sin', 'sq', 'inv', 'exp', 'abs', 'tan']) {
-    assert.match(html, new RegExp('hp:CR\\.' + kind + '\\.hp,m:CR\\.' + kind + '\\.damageMultiplier')));
+    assert.match(html, new RegExp('hp:CR\\.' + kind + '\\.hp,m:CR\\.' + kind + '\\.damageMultiplier'));
     assert.match(html, new RegExp('q:\\[[^\\]]*,CR\\.' + kind + '\\.qCooldown\\],e:\\[[^\\]]*,CR\\.' + kind + '\\.eCooldown\\]'));
   }
 });
