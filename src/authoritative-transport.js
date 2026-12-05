@@ -91,9 +91,9 @@ class AuthoritativeTransport {
       return;
     }
     if (message.type === 'input') {
-      if (Object.keys(message).some(k => !['type', 'seq', 'mx', 'mz', 'aimX', 'aimZ', 'attack', 'skillQ', 'skillE', 'jump'].includes(k))) throw new Error('Invalid input fields');
+      if (Object.keys(message).some(k => !['type', 'seq', 'mx', 'mz', 'aimX', 'aimZ', 'attack', 'skillQ', 'skillE', 'jump', 'actions'].includes(k))) throw new Error('Invalid input fields');
       const input = { seq: message.seq, mx: message.mx, mz: message.mz, aimX: message.aimX, aimZ: message.aimZ,
-        attack: message.attack, skillQ: message.skillQ, skillE: message.skillE, jump: message.jump };
+        attack: message.attack, skillQ: message.skillQ, skillE: message.skillE, jump: message.jump, actions: message.actions };
       if (!this.manager.submitInput(ws.authRoomId, ws.authPlayerId, input, Date.now())) return;
       return;
     }
