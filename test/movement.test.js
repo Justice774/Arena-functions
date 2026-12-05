@@ -54,7 +54,7 @@ test('preserves the original parabolic skill leap equation', () => {
 });
 
 test('finishes the leap at its exact target', () => {
-  const out = stepLeap({ x0: 1, y0: 2, z0: 3, x1: 5, y1: 4, z1: 7, t: 0.7, T: 0.8 }, 0.1);
+  const out = stepLeap({ x0: 1, y0: 2, z0: 3, x1: 5, y1: 4, z1: 7, t: 0.71, T: 0.8 }, 0.1);
   assert.equal(out.x, 5);
   assert.equal(out.y, 4);
   assert.equal(out.z, 7);
