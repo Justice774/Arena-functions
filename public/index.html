@@ -296,8 +296,8 @@ function hurt(t,amount,from,note){
   if(from&&!foe(from,t)) return false;
   // Central damage gate: every hostile damaging effect must pass through the
   // same finite 1/x barrier check, regardless of its visual/effect type.
-  if(from&&window.ArenaGeometry&&window.ArenaGeometry.segmentBlockedByAnyBarrier(
-    {x:from.x,y:from.y+1,z:from.z},{x:t.x,y:t.y+1,z:t.z},walls,from)) return false;
+  if(from&&walls.length&&(!window.ArenaGeometry||window.ArenaGeometry.segmentBlockedByAnyBarrier(
+    {x:from.x,y:from.y+1,z:from.z},{x:t.x,y:t.y+1,z:t.z},walls,from))) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
   if(t.absorb>0){ // |−n| = n
     t.hp=Math.min(t.d.hp,t.hp+amount*.5);floatText(t.x,t.y+2.2,t.z,'+'+Math.round(amount*.5),'#5ee68a');return false;}
@@ -1398,5 +1398,3 @@ $('mpEnter').onclick=()=>{
 };
 $('mpLeave').onclick=()=>leaveTeam();
 </script>
-</body>
-</html>
