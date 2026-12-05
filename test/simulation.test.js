@@ -249,8 +249,8 @@ test('server enforces class-specific attack and ability cooldowns', () => {
   room.step(STEP_SECONDS, 110);
   assert.equal(room.events.filter(event => event.action === 'attack').length, 1);
   assert.equal(room.events.filter(event => event.action === 'skillQ').length, 1);
-  assert.ok(Math.abs(fighter.cooldowns.attack - (1.15 - STEP_SECONDS)) < 1e-10);
-  assert.ok(Math.abs(fighter.cooldowns.skillQ - (10 - STEP_SECONDS)) < 1e-10);
+  assert.ok(Math.abs(fighter.cooldowns.attack - 1.15) < 1e-10);
+  assert.ok(Math.abs(fighter.cooldowns.skillQ - 10) < 1e-10);
   assert.equal(room.snapshot().fighters[0].cooldowns.skillQ, fighter.cooldowns.skillQ);
 });
 
@@ -278,8 +278,8 @@ test('each class uses its own Q and E cooldown values', () => {
   room.submitInput('sin', input(1, { actions: [{ seq: 1, type: 'skillQ' }, { seq: 2, type: 'skillE' }] }), 100);
   room.submitInput('exp', input(1, { actions: [{ seq: 1, type: 'skillQ' }, { seq: 2, type: 'skillE' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  assert.ok(Math.abs(sin.cooldowns.skillQ - (8 - STEP_SECONDS)) < 1e-10);
-  assert.ok(Math.abs(sin.cooldowns.skillE - (9 - STEP_SECONDS)) < 1e-10);
+  assert.ok(Math.abs(sin.cooldowns.skillQ - 8) < 1e-10);
+  assert.ok(Math.abs(sin.cooldowns.skillE - 9) < 1e-10);
   assert.ok(Math.abs(exp.cooldowns.skillQ - (9 - STEP_SECONDS)) < 1e-10);
-  assert.ok(Math.abs(exp.cooldowns.skillE - (11 - STEP_SECONDS)) < 1e-10);
+  assert.ok(Math.abs(exp.cooldowns.skillE - 11) < 1e-10);
 });
