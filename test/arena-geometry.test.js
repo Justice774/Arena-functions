@@ -22,7 +22,7 @@ test('blocks contact exactly at the finite wall endpoint', () =>
 test('blocks a segment that starts on the wall plane and moves away', () =>
   assert.equal(segmentBlockedByBarrier({x:0,y:1,z:0},{x:2,y:1,z:0},wall), true));
 test('does not block a parallel segment beside the wall', () =>
-  assert.equal(segmentBlockedByBarrier({x:-2,y:1,z:0.1},{x:2,y:1,z:0.1},wall), false));
+  assert.equal(segmentBlockedByBarrier({x:0.1,y:1,z:-2},{x:0.1,y:1,z:2},wall), false));
 test('blocks a path travelling along the wall when it overlaps the finite wall', () =>
   assert.equal(segmentBlockedByBarrier({x:0,y:1,z:-5},{x:0,y:1,z:5},wall), true));
 test('does not block a path travelling along the wall outside its finite extent', () =>
