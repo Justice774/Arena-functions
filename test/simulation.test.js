@@ -553,3 +553,34 @@ test('eˣ projectile is stopped by a hostile wall before it can hit', () => {
   assert.equal(room.events.some(event => event.type === 'projectile_hit'), false);
   assert.equal(room.projectiles.length, 0);
 });
+
+test('eˣ Q infection projectile applies timed pulses and spreads once to nearby fighters', () => {
+  const room = new MatchRoom({ id: 'room-exp-infection' });
+  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
+  const infected = room.addPlayer({ id: 'infected', kind: 'sin', x: 1.5, z: 0 });
+  const nearby = room.addPlayer({ id: 'nearby', kind: 'root2', x: 1.5, z: 2 });
+  room.start();
+  attacker.shield = 0; infected.shield = 0; nearby.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.projectiles[0].type, 'infect');
+  for (let i = 0; i < 70; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(infected.hp < infected.maxHp);
+  assert.ok(room.events.some(event => event.type === 'infection_pulse' && event.targetId === infected.id));
+  assert.ok(room.events.some(event => event.type === 'infection_spread' && event.targetId === nearby.id));
+  assert.ok(nearby.sick);
+});
+
+test('eˣ infection projectile is stopped by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-exp-infection-wall' });
+  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  for (let i = 0; i < 15; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.sick, null);
+  assert.equal(room.events.some(event => event.type === 'infection'), false);
+});
