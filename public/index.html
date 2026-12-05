@@ -829,11 +829,11 @@ function localInput(){
 }
 function useSkill(id){
   if(state!=='play'||menuOpen()) return;
-  if(net&&net.role==='client'){net.count[id]++;return;}
+  if(net&&net.role==='client'){if(player&&player.alive)net.count[id]++;return;}
   (id==='q'?skillQ:skillE)(player,aimTarget());
 }
 function updateFighter(f,dt){
-  if(!f.alive){f.dead-=dt;if(f.dead<=0) spawn(f);return;}
+  if(!f.alive){if(f.remote)discardRemoteEdges(f);f.dead-=dt;if(f.dead<=0) spawn(f);return;}
   for(const k of ['cd','cdq','cde','shield','guard','absorb','boost','seriesT','keep','echo','held','lockT']) f[k]=Math.max(0,f[k]-dt);
   if(f.calm>0) f.calm=Math.max(0,f.calm-dt);
   else f.hp=Math.min(f.d.hp,f.hp+REGEN*dt);
@@ -1052,8 +1052,8 @@ function makePeerRooms(){
       ws.addEventListener('message',ev=>{
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
-          selfId=msg.id;peerList=msg.peers||[];joined=true;settle(true);
-        }else if(msg.type==='peers'){peerList=msg.peers||[];}
+          selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
+        }else if(msg.type==='peers'){const old=new Map(peerList.map(p=>[p.id,p]));peerList=(msg.peers||[]).map(p=>{const prev=old.get(p.id);return {...p,inputReceivedAt:!prev||prev.inputSeq!==p.inputSeq?performance.now():prev.inputReceivedAt};});}
         else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
         else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
       });
@@ -1072,6 +1072,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
+        isClosed(){return closed||ws.readyState!==WebSocket.OPEN;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
@@ -1116,6 +1117,12 @@ function leaveTeam(message){
 }
 function lobbyTick(){
   if(!net) return;
+  if(net.room.isClosed()){
+    const wasHost=net.role==='host';
+    leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
+    toMenu();
+    return;
+  }
   const list=others();
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
@@ -1157,11 +1164,15 @@ function netLog(...ev){
 function netAction(type,f,aim){
   netLog(type,fighters.indexOf(f),round(f.face),round(aim.x??f.x),round(aim.y??f.y),round(aim.z??f.z),f.squared,f.series,f.x_,round(f.seriesT));
 }
+function discardRemoteEdges(f){
+  const p=net&&net.room.peers().find(q=>q.peer===f.remote),i=p&&p.presence.inp;
+  if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+}
 function remoteInput(f){
   const p=net.room.peers().find(q=>q.peer===f.remote),i=(p&&p.presence.inp)||null;
   const idle={mx:0,mz:0,aiming:false,fire:false,jump:false,aim:{x:f.x,y:f.y,z:f.z}};
   // If a backgrounded tab stops sending input, release its last held controls.
-  if(!i||i.m!==net.matchId||!p.updatedAt||Date.now()-p.updatedAt>600) return idle;
+  if(!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600) return idle;
   const out={mx:num(i.mx,1),mz:num(i.mz,1),aiming:!!i.a,fire:!!i.f,aim:{x:num(i.x,40),y:num(i.y,10),z:num(i.z,40)}};
   for(const [k,name] of [['q','q'],['e','e'],['j','jump']]){out[name]=num(i[k])>f.seen[k];f.seen[k]=num(i[k]);}
   return out;
@@ -1236,7 +1247,7 @@ function sendInput(){
   if(now-net.lastInputAt<33) return;
   net.lastInputAt=now;
   const inp=localInput();
-  if(inp.jump) net.count.j++;
+  if(inp.jump&&player&&player.alive) net.count.j++;
   if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
   send({inp:{m:net.matchId,mx:round(inp.mx),mz:round(inp.mz),a:inp.aiming?1:0,f:inp.fire?1:0,
     x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z),q:net.count.q,e:net.count.e,j:net.count.j}});
