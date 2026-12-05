@@ -584,3 +584,30 @@ test('eˣ infection projectile is stopped by a hostile wall', () => {
   assert.equal(target.sick, null);
   assert.equal(room.events.some(event => event.type === 'infection'), false);
 });
+
+test('sin whip follows its curved instant path and can hit multiple fighters', () => {
+  const room = new MatchRoom({ id: 'room-sin-whip' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: -2, z: 0 });
+  const first = room.addPlayer({ id: 'first', kind: 'root2', x: 1.5, z: 0 });
+  const second = room.addPlayer({ id: 'second', kind: 'sq', x: 2.5, z: 0 });
+  room.start();
+  attacker.shield = 0; first.shield = 0; second.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(first.hp < first.maxHp);
+  assert.ok(second.hp < second.maxHp);
+  assert.equal(room.events.filter(event => event.type === 'whip_hit').length, 2);
+});
+
+test('sin whip is stopped by a hostile 1/x wall', () => {
+  const room = new MatchRoom({ id: 'room-sin-whip-wall' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: -2, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
+  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'whip_hit'), false);
+});
