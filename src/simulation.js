@@ -337,6 +337,8 @@ class MatchRoom {
       }
       const mx = stale ? 0 : input.mx;
       const mz = stale ? 0 : input.mz;
+      const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
+      if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
       for (const action of acceptedActions) this.executeAction(fighter, action);
       const jumpWish = acceptedActions.some(action => action.type === 'jump');
       const movement = stepGroundMovement(fighter, {
@@ -346,8 +348,6 @@ class MatchRoom {
         groundAt: (x, z, radius, y) => groundAt(x, z, radius, y, this.blocks)
       }, dt, { arenaLimit: ARENA_HALF_SIZE });
       Object.assign(fighter, movement);
-      const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
-      if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
       for (const action of acceptedActions) {
         this.events.push({ tick: this.tick, playerId: fighter.id,
           ...(action.seq === undefined ? {} : { actionSeq: action.seq }), action: action.type });
