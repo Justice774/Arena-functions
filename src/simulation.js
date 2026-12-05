@@ -16,6 +16,11 @@ const MAX_BOTS = 8;
 const ARENA_HALF_SIZE = 23.4;
 const PLAYER_SPEED = 7.2;
 const MAX_INPUT_SEQ = 1e9;
+const MATCH_SECONDS = 300;
+const FRAG_GOAL = 7;
+const RESPAWN_SECONDS = 3;
+const REGEN_PER_SECOND = 2;
+const SPAWN_POINTS = [[-19,-19],[19,19],[-19,19],[19,-19],[0,-20],[0,20],[-20,0],[20,0]];
 const ACTION_TYPES = new Set(['attack', 'skillQ', 'skillE', 'jump']);
 
 function finite(value, min, max) {
@@ -53,7 +58,7 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -78,6 +83,7 @@ class MatchRoom {
     this.elapsed = 0;
     this.status = 'lobby';
     this.events = [];
+    this.winnerId = null;
   }
 
   addPlayer({ id, name, kind, x, z }) {
@@ -108,6 +114,7 @@ class MatchRoom {
     if (this.status !== 'lobby') return false;
     if (![...this.fighters.values()].some(f => !f.bot)) throw new Error('At least one human player is required');
     this.status = 'playing';
+    this.elapsed = 0;
     return true;
   }
 
@@ -164,7 +171,7 @@ class MatchRoom {
     const attacker = this.fighters.get(attackerId);
     const target = this.fighters.get(targetId);
     if (this.status !== 'playing' || !attacker || !target || attacker === target ||
-        !attacker.alive || !target.alive || !finite(amount, Number.EPSILON, 1000)) return false;
+        !attacker.alive || !target.alive || target.shield > 0 || !finite(amount, Number.EPSILON, 1000)) return false;
     const source = origin || { x: attacker.x, y: attacker.y + 1, z: attacker.z };
     const destination = { x: target.x, y: target.y + 1, z: target.z };
     if (![source.x, source.y, source.z].every(Number.isFinite) ||
@@ -182,12 +189,57 @@ class MatchRoom {
     this.events.push({ tick: this.tick, type: 'damage', attackerId, targetId, amount: damage });
     if (target.hp <= 0) {
       target.alive = false;
+      target.respawnAt = this.elapsed + RESPAWN_SECONDS;
       target.deaths++;
       attacker.kills++;
       attacker.hp = Math.min(attacker.maxHp, attacker.hp + 30);
       this.events.push({ tick: this.tick, type: 'kill', attackerId, targetId });
+      if (this.mode === 'frags' && attacker.kills >= FRAG_GOAL) this.finish(attackerId);
     }
     return true;
+  }
+
+  finish(winnerId = null) {
+    if (this.status !== 'playing') return false;
+    this.status = 'over';
+    this.winnerId = winnerId;
+    this.events.push({ tick: this.tick, type: 'match_end', winnerId });
+    return true;
+  }
+
+  respawn(fighter) {
+    let best = null, bestDistance = -1;
+    const offset = this.seed % SPAWN_POINTS.length;
+    for (let i = 0; i < SPAWN_POINTS.length; i++) {
+      const [x, z] = SPAWN_POINTS[(i + offset) % SPAWN_POINTS.length];
+      const y = groundAt(x, z, 0.55, 10, this.blocks);
+      if (blocked(x, z, y, 0.55, this.blocks, this.walls)) continue;
+      const distance = Math.min(99, ...[...this.fighters.values()]
+        .filter(other => other !== fighter && other.alive)
+        .map(other => Math.hypot(other.x - x, other.z - z)));
+      if (distance > bestDistance) { bestDistance = distance; best = { x, y, z }; }
+    }
+    if (!best) best = { x: 0, y: groundAt(0, 0, 0.55, 10, this.blocks), z: 0 };
+    Object.assign(fighter, {
+      x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
+      hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
+      guard: 0, absorb: 0, calm: 0, face: Math.atan2(-best.x, -best.z),
+      cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
+      previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
+      pendingActions: []
+    });
+    fighter.input = { ...fighter.input, mx: 0, mz: 0, attack: false, skillQ: false, skillE: false, jump: false };
+    fighter.lastInputAt = 0;
+    this.events.push({ tick: this.tick, type: 'respawn', playerId: fighter.id });
+  }
+
+  timeUp() {
+    const ranked = [...this.fighters.values()].filter(f => !f.bot)
+      .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const first = ranked[0], second = ranked[1];
+    const winnerId = !first ? null :
+      (second && first.kills === second.kills && first.deaths === second.deaths ? null : first.id);
+    this.finish(winnerId);
   }
 
   step(dt = STEP_SECONDS, nowMs = 0) {
@@ -195,11 +247,21 @@ class MatchRoom {
     if (!finite(dt, Number.EPSILON, STEP_SECONDS * 1.001)) throw new RangeError('Invalid simulation step');
     this.tick++;
     this.elapsed += dt;
+    if (this.mode === 'time' && this.elapsed >= MATCH_SECONDS) { this.elapsed = MATCH_SECONDS; this.timeUp(); return; }
     const expiredWalls = this.walls.filter(wall => this.elapsed >= wall.expiresAt);
     this.walls = this.walls.filter(wall => this.elapsed < wall.expiresAt);
     for (const wall of expiredWalls) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: wall.owner, expiresAt: wall.expiresAt });
     for (const fighter of this.fighters.values()) {
-      if (fighter.bot || !fighter.alive) continue;
+      if (!fighter.alive) {
+        if (fighter.respawnAt !== null && this.elapsed + 1e-9 >= fighter.respawnAt) this.respawn(fighter);
+        else continue;
+        continue;
+      }
+      if (fighter.bot) continue;
+      if (fighter.shield > 0) fighter.shield = Math.max(0, fighter.shield - dt);
+      if (fighter.shield < 1e-9) fighter.shield = 0;
+      if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
+      else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       const input = fighter.input;
       // Stale input is fail-safe neutral: a backgrounded/disconnected client
       // cannot keep running or firing indefinitely.
@@ -256,12 +318,13 @@ class MatchRoom {
     this.snapshotVersion++;
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
-      status: this.status, elapsed: this.elapsed,
+      status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
-        alive: f.alive, kills: f.kills, deaths: f.deaths,
+        alive: f.alive, kills: f.kills, deaths: f.deaths, shield: f.shield,
+        respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
         cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
       })),

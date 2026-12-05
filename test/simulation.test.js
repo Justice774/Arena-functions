@@ -81,6 +81,7 @@ test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
   const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
   room.start();
+  target.shield = 0;
   room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
   assert.equal(target.hp, 120);
@@ -91,6 +92,7 @@ test('server damage gate lets the 1/x wall owner attack through their own barrie
   const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
   room.start();
+  target.shield = 0;
   room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
   assert.equal(target.hp, 107);
@@ -151,6 +153,7 @@ test('server applies class damage multiplier and target guard in browser order',
   const target = room.addPlayer({ id: 'target', kind: 'sin', x: -8, z: -8 });
   target.guard = 1;
   room.start();
+  target.shield = 0;
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
   assert.ok(Math.abs(target.hp - 95.45) < 1e-10);
 });
@@ -160,6 +163,7 @@ test('server applies the configured bot difficulty multiplier', () => {
   const bot = room.addBot({ id: 'bot', kind: 'root2', x: 8, z: 8 });
   const target = room.addPlayer({ id: 'target', kind: 'sin', x: -8, z: -8 });
   room.start();
+  target.shield = 0;
   assert.equal(room.applyDamage({ attackerId: bot.id, targetId: target.id, amount: 20 }), true);
   assert.ok(Math.abs(target.hp - 92.85) < 1e-10);
 });
@@ -171,6 +175,7 @@ test('server preserves absorb healing before class damage multipliers', () => {
   target.hp = 80;
   target.absorb = 1;
   room.start();
+  target.shield = 0;
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
   assert.equal(target.hp, 90);
 });
@@ -182,6 +187,7 @@ test('server heals the attacker by 30 after a kill', () => {
   attacker.hp = 50;
   target.hp = 10;
   room.start();
+  target.shield = 0;
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
   assert.equal(target.alive, false);
   assert.equal(attacker.kills, 1);
@@ -282,4 +288,96 @@ test('each class uses its own Q and E cooldown values', () => {
   assert.ok(Math.abs(sin.cooldowns.skillE - 9) < 1e-10);
   assert.ok(Math.abs(exp.cooldowns.skillQ - 9) < 1e-10);
   assert.ok(Math.abs(exp.cooldowns.skillE - 11) < 1e-10);
+});
+
+test('spawn shield prevents damage until its authoritative duration expires', () => {
+  const room = new MatchRoom({ id: 'room-spawn-shield' });
+  const attacker = room.addPlayer({ id: 'attacker' });
+  const target = room.addPlayer({ id: 'target' });
+  room.start();
+  assert.equal(target.shield, 1.5);
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
+  assert.equal(target.hp, target.maxHp);
+  for (let i = 0; i < 90; i++) room.step(STEP_SECONDS, 100 + i * 17);
+  assert.equal(target.shield, 0);
+});
+
+test('match regenerates two HP per second after five seconds without combat', () => {
+  const room = new MatchRoom({ id: 'room-regen' });
+  const fighter = room.addPlayer({ id: 'p1' });
+  room.start();
+  fighter.shield = 0;
+  fighter.hp = 100;
+  fighter.calm = 0;
+  room.step(STEP_SECONDS, 100);
+  assert.ok(Math.abs(fighter.hp - (100 + 2 * STEP_SECONDS)) < 1e-10);
+});
+
+test('damage resets the five-second regeneration delay', () => {
+  const room = new MatchRoom({ id: 'room-calm' });
+  const attacker = room.addPlayer({ id: 'attacker' });
+  const target = room.addPlayer({ id: 'target' });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  target.hp = 100;
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 10 }), true);
+  assert.equal(target.calm, 5);
+  room.step(STEP_SECONDS, 100);
+  assert.ok(target.hp < 100);
+});
+
+test('killed fighter respawns after three seconds at a safe spawn with protection', () => {
+  const room = new MatchRoom({ id: 'room-respawn' });
+  const attacker = room.addPlayer({ id: 'attacker', x: 8, z: 8 });
+  const target = room.addPlayer({ id: 'target', x: -8, z: -8 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  target.hp = 1;
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.equal(target.alive, false);
+  assert.equal(target.respawnAt, 3);
+  for (let i = 0; i < 179; i++) room.step(STEP_SECONDS, 100 + i * 17);
+  assert.equal(target.alive, false);
+  room.step(STEP_SECONDS, 4000);
+  assert.equal(target.alive, true);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(target.shield, 1.5);
+  assert.equal(target.respawnAt, null);
+  assert.equal(room.events.some(event => event.type === 'respawn' && event.playerId === target.id), true);
+});
+
+test('frags mode ends at seven kills and publishes the winner', () => {
+  const room = new MatchRoom({ id: 'room-frag-goal' });
+  const attacker = room.addPlayer({ id: 'attacker' });
+  const target = room.addPlayer({ id: 'target' });
+  room.start();
+  attacker.kills = 6;
+  attacker.shield = 0; target.shield = 0; target.hp = 1;
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
+  assert.equal(room.status, 'over');
+  assert.equal(room.winnerId, attacker.id);
+  assert.equal(room.snapshot().winnerId, attacker.id);
+});
+
+test('time mode ends at 300 seconds and resolves ties by deaths', () => {
+  const room = new MatchRoom({ id: 'room-time-limit', mode: 'time' });
+  const first = room.addPlayer({ id: 'first' });
+  const second = room.addPlayer({ id: 'second' });
+  room.start();
+  first.kills = 3; second.kills = 2;
+  room.elapsed = 300 - STEP_SECONDS;
+  room.step(STEP_SECONDS, 1000);
+  assert.equal(room.status, 'over');
+  assert.equal(room.winnerId, first.id);
+  assert.equal(room.snapshot().timeLeft, 0);
+});
+
+test('time mode returns a draw when kills and deaths are tied', () => {
+  const room = new MatchRoom({ id: 'room-time-draw', mode: 'time' });
+  room.addPlayer({ id: 'first' }); room.addPlayer({ id: 'second' });
+  room.start();
+  room.elapsed = 300 - STEP_SECONDS;
+  room.step(STEP_SECONDS, 1000);
+  assert.equal(room.status, 'over');
+  assert.equal(room.winnerId, null);
 });
