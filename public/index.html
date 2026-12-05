@@ -103,6 +103,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 
 <script src="/arena-geometry.js"></script>
+<script src="/arena-combat.js"></script>
 <script src="/arena-movement.js"></script>
 <script src="/arena-world.js"></script>
 <script>
@@ -117,40 +118,41 @@ let mode='frags',left=MATCH,coop=false,net=null;
 
 /* ---------- Бойцы: у каждого свой способ боя, выведенный из свойств ---------- */
 // m — множитель урона (баланс), range — удобная дистанция бота, max — дальность атаки, delay — задержка удара
+const CR=ARENA_COMBAT.CLASS_RULES;
 const KINDS={
- root2:{name:'√2',color:'#ffe14d',hp:120,m:0.65,range:8,max:11,rate:1.15,delay:.35,
+ root2:{name:'√2',color:'#ffe14d',hp:CR.root2.hp,m:CR.root2.damageMultiplier,range:CR.root2.range,max:CR.root2.max,rate:CR.root2.attackCooldown,delay:CR.root2.hitDelay,
    desc:'Пускает треугольник 1–1–√2: редко, но тяжело. Попадание прямым углом бьёт в √2 раз сильнее.',
-   q:['Пифагор',10],e:['(√2)² = 2',9],
+   q:['Пифагор',CR.root2.qCooldown],e:['(√2)² = 2',CR.root2.eCooldown],
    qd:'треугольная клетка в прицеле: держит врага и через 1,1 с бьёт',ed:'2 выстрела складывают треугольники в квадрат',
    f:x=>Math.sqrt(x),dom:[-.5,4,-.5,2.4]},
- sin:{name:'y = sin x',color:'#38d6ff',hp:100,m:0.66,range:7,max:9,rate:.4,delay:0,
+ sin:{name:'y = sin x',color:'#38d6ff',hp:CR.sin.hp,m:CR.sin.damageMultiplier,range:CR.sin.range,max:CR.sin.max,rate:CR.sin.attackCooldown,delay:CR.sin.hitDelay,
    desc:'Хлыст-синусоида. На гребне волны (|sin| > 0,9) критический удар: лови ритм по графику.',
-   q:['Резонанс',8],e:['Сдвиг фазы',9],
+   q:['Резонанс',CR.sin.qCooldown],e:['Сдвиг фазы',CR.sin.eCooldown],
    qd:'три расходящиеся волны (перепрыгивай)',ed:'1,3 с неуязвимости и ускорения',
    f:x=>Math.sin(x),dom:[-6.3,6.3,-1.5,1.5]},
- sq:{name:'y = x²',color:'#ffb030',hp:110,m:0.88,range:8,max:12,rate:.9,delay:.55,
+ sq:{name:'y = x²',color:'#ffb030',hp:CR.sq.hp,m:CR.sq.damageMultiplier,range:CR.sq.range,max:CR.sq.max,rate:CR.sq.attackCooldown,delay:CR.sq.hitDelay,
    desc:'Квадраты растут сериями 1², 2², 3²: каждый третий огромный.',
-   q:['Прыжок',7],e:['Вершина',11],
+   q:['Прыжок',CR.sq.qCooldown],e:['Вершина',CR.sq.eCooldown],
    qd:'прыжок по параболе с ударом',ed:'2,5 с урон по тебе ×0,35',
    f:x=>x*x,dom:[-3,3,-1,9]},
- inv:{name:'y = 1/x',color:'#c27bff',hp:100,m:1.74,range:5,max:11,rate:.7,delay:0,
+ inv:{name:'y = 1/x',color:'#c27bff',hp:CR.inv.hp,m:CR.inv.damageMultiplier,range:CR.inv.range,max:CR.inv.max,rate:CR.inv.attackCooldown,delay:CR.inv.hitDelay,
    desc:'Притяжение: луч подтягивает врага к тебе. Урон ∝ 1/расстояние.',
-   q:['Разрыв',6],e:['Асимптота',10],
+   q:['Разрыв',CR.inv.qCooldown],e:['Асимптота',CR.inv.eCooldown],
    qd:'телепорт в точку прицела',ed:'стена: враги не пройдут и не пробьют, а ты бьёшь сквозь неё',
    f:x=>1/x,dom:[-5,5,-5,5]},
- exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:0.93,range:7,max:9,rate:.2,delay:0,fly:28,
+ exp:{name:'y = eˣ',color:'#ff5a5a',hp:CR.exp.hp,m:CR.exp.damageMultiplier,range:CR.exp.range,max:CR.exp.max,rate:CR.exp.attackCooldown,delay:CR.exp.hitDelay,fly:CR.exp.projectileSpeed,
    desc:'Разгорающийся луч: пока держишь его на одной цели, урон растёт как eˣ. Сорвался — x = 0.',
-   q:['Цепная реакция',9],e:['(eˣ)′ = eˣ',11],
+   q:['Цепная реакция',CR.exp.qCooldown],e:['(eˣ)′ = eˣ',CR.exp.eCooldown],
    qd:'заражает цель: урон удваивается 4 → 8 → 16 и перекидывается на соседей',ed:'4 с накопленный x не сбрасывается',
    f:x=>Math.exp(x),dom:[-3,3,-1,12]},
- abs:{name:'y = |x|',color:'#5ee68a',hp:115,m:0.61,range:8,max:12,rate:.75,delay:0,fly:24,
+ abs:{name:'y = |x|',color:'#5ee68a',hp:CR.abs.hp,m:CR.abs.damageMultiplier,range:CR.abs.range,max:CR.abs.max,rate:CR.abs.attackCooldown,delay:CR.abs.hitDelay,fly:CR.abs.projectileSpeed,
    desc:'Два копья разом под малым углом, буквой V, только вперёд. От стен отражаются.',
-   q:['Модуль',10],e:['Излом',6],
+   q:['Модуль',CR.abs.qCooldown],e:['Излом',CR.abs.eCooldown],
    qd:'1,5 с урон становится лечением: |−n| = n',ed:'рывок под углом туда и обратно, режет',
    f:x=>Math.abs(x),dom:[-5,5,-1,5]},
- tan:{name:'y = tg x',color:'#ff8c4d',hp:100,m:1.31,range:7,max:11,rate:1.1,delay:.38,
+ tan:{name:'y = tg x',color:'#ff8c4d',hp:CR.tan.hp,m:CR.tan.damageMultiplier,range:CR.tan.range,max:CR.tan.max,rate:CR.tan.attackCooldown,delay:CR.tan.hitDelay,
    desc:'Разрывы: из земли бьют столбы через равный период по линии прицела.',
-   q:['Асимптоты',12],e:['Период',10],
+   q:['Асимптоты',CR.tan.qCooldown],e:['Период',CR.tan.eCooldown],
    qd:'три ряда столбов веером',ed:'4 с каждый залп повторяется ещё раз через период',
    f:x=>Math.tan(x),dom:[-4.7,4.7,-5,5]}
 };

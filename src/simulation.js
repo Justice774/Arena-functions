@@ -5,6 +5,7 @@
 const { stepGroundMovement } = require('./movement');
 const { createDefaultArenaBlocks, groundAt, blocked } = require('./arena-world');
 const { segmentBlockedByAnyBarrier } = require('./arena-geometry');
+const { CLASS_RULES, classRules, damageFor } = require('./combat');
 
 const TICK_RATE = 60;
 const STEP_SECONDS = 1 / TICK_RATE;
@@ -33,23 +34,28 @@ function validateInput(input) {
 
 function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
   if (typeof id !== 'string' || !id || id.length > 64) throw new TypeError('Invalid fighter id');
+  const safeKind = Object.prototype.hasOwnProperty.call(CLASS_RULES, kind) ? kind : 'root2';
+  const rules = classRules(safeKind);
   return {
-    id, name: String(name || 'Игрок').slice(0, 14), kind, bot: !!bot,
+    id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
-    hp: 100, maxHp: 100, alive: true, kills: 0, deaths: 0,
+    hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
+    guard: 0, absorb: 0, calm: 0,
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, previousButtons: { skillQ: false, skillE: false, jump: false }, grounded: true
   };
 }
 
 class MatchRoom {
-  constructor({ id, mode = 'frags', seed = 1, maxPlayers = MAX_HUMAN_PLAYERS } = {}) {
+  constructor({ id, mode = 'frags', seed = 1, maxPlayers = MAX_HUMAN_PLAYERS, difficulty = 1 } = {}) {
     if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new TypeError('Invalid room id');
     if (!Number.isInteger(maxPlayers) || maxPlayers < 1 || maxPlayers > MAX_HUMAN_PLAYERS) throw new RangeError('maxPlayers must be 1..10');
     this.id = id;
     this.mode = mode === 'time' ? 'time' : 'frags';
     this.seed = Number.isSafeInteger(seed) ? seed >>> 0 : 1;
     this.maxPlayers = maxPlayers;
+    if (!Number.isInteger(difficulty) || difficulty < 0 || difficulty > 2) throw new RangeError('difficulty must be 0..2');
+    this.difficulty = difficulty;
     this.fighters = new Map();
     this.blocks = createDefaultArenaBlocks();
     this.walls = [];
@@ -143,12 +149,22 @@ class MatchRoom {
     const destination = { x: target.x, y: target.y + 1, z: target.z };
     if (![source.x, source.y, source.z].every(Number.isFinite) ||
         segmentBlockedByAnyBarrier(source, destination, this.walls, attackerId)) return false;
-    target.hp = Math.max(0, target.hp - amount);
-    this.events.push({ tick: this.tick, type: 'damage', attackerId, targetId, amount });
+    const damage = damageFor(attacker.kind, amount, {
+      guard: target.guard > 0, bot: attacker.bot, difficulty: this.difficulty
+    });
+    target.calm = 5;
+    attacker.calm = 5;
+    if (target.absorb > 0) {
+      target.hp = Math.min(target.maxHp, target.hp + amount * 0.5);
+      return false;
+    }
+    target.hp = Math.max(0, target.hp - damage);
+    this.events.push({ tick: this.tick, type: 'damage', attackerId, targetId, amount: damage });
     if (target.hp <= 0) {
       target.alive = false;
       target.deaths++;
       attacker.kills++;
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + 30);
       this.events.push({ tick: this.tick, type: 'kill', attackerId, targetId });
     }
     return true;
