@@ -115,3 +115,26 @@ test('removing a player also removes barriers they own', () => {
   assert.equal(room.removePlayer(owner.id), true);
   assert.equal(room.walls.length, 0);
 });
+
+test('snapshots publish active barrier geometry and expiry', () => {
+  const room = new MatchRoom({ id: 'room-wall-snapshot' });
+  const owner = room.addPlayer({ id: 'owner', x: 8, z: 8 });
+  room.start();
+  const wall = room.addBarrier({ ownerId: owner.id, x: 0, z: 0, nx: 1, nz: 0 });
+  const snapshot = room.snapshot();
+  assert.equal(snapshot.walls.length, 1);
+  assert.equal(snapshot.walls[0].owner, owner.id);
+  assert.equal(snapshot.walls[0].h, owner.y + 2.6);
+  assert.equal(snapshot.events.some(event => event.type === 'barrier_add'), true);
+  assert.equal(wall.expiresAt, 4);
+});
+
+test('barrier expiry emits a removal event for connected clients', () => {
+  const room = new MatchRoom({ id: 'room-wall-expiry-event' });
+  const owner = room.addPlayer({ id: 'owner', x: 8, z: 8 });
+  room.start();
+  room.addBarrier({ ownerId: owner.id, x: 5, z: 5, nx: 1, nz: 0, duration: 0.01 });
+  room.step(STEP_SECONDS, 20);
+  assert.equal(room.snapshot().walls.length, 0);
+  assert.equal(room.events.some(event => event.type === 'barrier_remove'), true);
+});
