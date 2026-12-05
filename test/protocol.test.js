@@ -51,3 +51,22 @@ test('clamps out-of-range aim coordinates without dropping valid input', () => {
   const result = validatePresence({ inp: input }, 'client');
   assert.deepEqual(result.inp, { ...input, x: 100, y: -20, z: -100 });
 });
+
+test('rejects malformed host replay events before relaying snapshots', () => {
+  const base = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
+    r: [['host', 'root2', 'Host', 0]], f: [Array(17).fill(0)], e: [] };
+  for (const event of [1, null, {}, true, [[1, 'a', 'push']], [[1, 'q', 'map', 0, 0, 0, 0, 0, 0, 0, 0]],
+    [[1, 'a', 0, 0, 0, 0, 0, 0, 0, 0, {}]], [[1, 'h', 99, 10]], [[1, 'k', 0, 99]]]) {
+    assert.equal(validatePresence({ g: { ...base, e: Array.isArray(event) && Array.isArray(event[0]) ? event : [event] } }, 'host'), null);
+  }
+  assert.ok(validatePresence({ g: { ...base, e: [[1, 'h', 0, 10], [2, 'k', -1, 0],
+    [3, 'a', 0, 0, 1, 2, 3, 0, 0, 0, 0]] } }, 'host'));
+});
+
+test('accepts valid host action, hit, and kill event tuple shapes', () => {
+  const game = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
+    r: [['host', 'root2', 'Host', 0], ['guest', 'root2', 'Guest', 1]],
+    f: [Array(17).fill(0), Array(17).fill(0)],
+    e: [[1, 'a', 0, 0, 1, 2, 3, 0, 0, 0, 0], [2, 'h', 1, 12], [3, 'k', 0, 1]] };
+  assert.deepEqual(validatePresence({ g: game }, 'host').g, game);
+});
