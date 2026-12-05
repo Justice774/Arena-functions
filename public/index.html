@@ -829,11 +829,11 @@ function localInput(){
 }
 function useSkill(id){
   if(state!=='play'||menuOpen()) return;
-  if(net&&net.role==='client'){net.count[id]++;return;}
+  if(net&&net.role==='client'){if(player&&player.alive)net.count[id]++;return;}
   (id==='q'?skillQ:skillE)(player,aimTarget());
 }
 function updateFighter(f,dt){
-  if(!f.alive){f.dead-=dt;if(f.dead<=0) spawn(f);return;}
+  if(!f.alive){if(f===player)jumpPressed=false;if(f.remote)discardRemoteEdges(f);f.dead-=dt;if(f.dead<=0) spawn(f);return;}
   for(const k of ['cd','cdq','cde','shield','guard','absorb','boost','seriesT','keep','echo','held','lockT']) f[k]=Math.max(0,f[k]-dt);
   if(f.calm>0) f.calm=Math.max(0,f.calm-dt);
   else f.hp=Math.min(f.d.hp,f.hp+REGEN*dt);
@@ -1041,7 +1041,7 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false;
+      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0;
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
@@ -1050,10 +1050,11 @@ function makePeerRooms(){
       });
       ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
       ws.addEventListener('message',ev=>{
+        ticksWithoutMessages=0;
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
-          selfId=msg.id;peerList=msg.peers||[];joined=true;settle(true);
-        }else if(msg.type==='peers'){peerList=msg.peers||[];}
+          selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
+        }else if(msg.type==='peers'){const old=new Map(peerList.map(p=>[p.id,p]));peerList=(msg.peers||[]).map(p=>{const prev=old.get(p.id);return {...p,inputReceivedAt:!prev||prev.inputSeq!==p.inputSeq?performance.now():prev.inputReceivedAt};});}
         else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
         else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
       });
@@ -1064,7 +1065,7 @@ function makePeerRooms(){
       return {
         peers(){
           self.presence=ownPresence;
-          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},updatedAt:p.updatedAt||0,sameTab:false,kind:'player'}))];
+          return [self,...peerList.filter(p=>p.id!==selfId).map(p=>({peer:p.id,presence:p.presence||{},updatedAt:p.updatedAt||0,inputReceivedAt:p.inputReceivedAt,sameTab:false,kind:'player'}))];
         },
         presence(patch){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
@@ -1072,6 +1073,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
+        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN)return true;return ++ticksWithoutMessages>=25;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
@@ -1116,6 +1118,11 @@ function leaveTeam(message){
 }
 function lobbyTick(){
   if(!net) return;
+  if(net.room.isClosed()){
+    leaveTeam('Соединение с сервером потеряно. Матч остановлен.');
+    toMenu();
+    return;
+  }
   const list=others();
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
@@ -1157,11 +1164,27 @@ function netLog(...ev){
 function netAction(type,f,aim){
   netLog(type,fighters.indexOf(f),round(f.face),round(aim.x??f.x),round(aim.y??f.y),round(aim.z??f.z),f.squared,f.series,f.x_,round(f.seriesT));
 }
+function discardRemoteEdges(f){
+  const p=net&&net.room.peers().find(q=>q.peer===f.remote),i=p&&p.presence.inp;
+  if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+}
 function remoteInput(f){
   const p=net.room.peers().find(q=>q.peer===f.remote),i=(p&&p.presence.inp)||null;
   const idle={mx:0,mz:0,aiming:false,fire:false,jump:false,aim:{x:f.x,y:f.y,z:f.z}};
-  // If a backgrounded tab stops sending input, release its last held controls.
-  if(!i||i.m!==net.matchId||!p.updatedAt||Date.now()-p.updatedAt>600) return idle;
+  // A stale or mismatched input releases held controls and consumes pending
+  // edge counters, so a key pressed just before tab suspension cannot fire
+  // unexpectedly when the guest returns.
+  const stale=!i||i.m!==net.matchId||!p.inputReceivedAt||performance.now()-p.inputReceivedAt>600;
+  if(stale){
+    f.inputWasStale=true;
+    if(i){f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);}
+    return idle;
+  }
+  if(f.inputWasStale){
+    f.inputWasStale=false;
+    f.seen.q=num(i.q);f.seen.e=num(i.e);f.seen.j=num(i.j);
+    return idle;
+  }
   const out={mx:num(i.mx,1),mz:num(i.mz,1),aiming:!!i.a,fire:!!i.f,aim:{x:num(i.x,40),y:num(i.y,10),z:num(i.z,40)}};
   for(const [k,name] of [['q','q'],['e','e'],['j','jump']]){out[name]=num(i[k])>f.seen[k];f.seen[k]=num(i[k]);}
   return out;
@@ -1236,19 +1259,28 @@ function sendInput(){
   if(now-net.lastInputAt<33) return;
   net.lastInputAt=now;
   const inp=localInput();
-  if(inp.jump) net.count.j++;
+  if(inp.jump&&player&&player.alive) net.count.j++;
   if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
   send({inp:{m:net.matchId,mx:round(inp.mx),mz:round(inp.mz),a:inp.aiming?1:0,f:inp.fire?1:0,
-    x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z),q:net.count.q,e:net.count.e,j:net.count.j}});
+    x:clamp(round(inp.aim.x),-100,100),y:clamp(round(inp.aim.y||0),-20,20),z:clamp(round(inp.aim.z),-100,100),q:net.count.q,e:net.count.e,j:net.count.j}});
 }
 // повторяем чужие атаки только для картинки: урон гость не считает
+function validReplayEvent(ev){
+  if(!Array.isArray(ev)||!Number.isSafeInteger(ev[0])||ev[0]<1||ev[0]>1e9||typeof ev[1]!=='string') return false;
+  const [seq,type,a,...rest]=ev;
+  if(type==='h') return ev.length===4&&Number.isInteger(a)&&a>=0&&a<fighters.length&&Number.isFinite(rest[0])&&rest[0]>=0;
+  if(type==='k') return ev.length===4&&Number.isInteger(a)&&a>=-1&&a<fighters.length&&Number.isInteger(rest[0])&&rest[0]>=0&&rest[0]<fighters.length;
+  return ['a','q','e'].includes(type)&&ev.length===11&&Number.isInteger(a)&&a>=0&&a<fighters.length&&rest.length===8&&rest.every(Number.isFinite);
+}
 function replay(events){
+  if(!Array.isArray(events)) return;
   for(const ev of events){
+    if(!validReplayEvent(ev)) continue;
     const [seq,type,a,...rest]=ev;
     if(!(seq>net.seen)) continue;
     net.seen=seq;
     if(type==='h'){const t=fighters[a];if(t) floatText(t.x,t.y+2.2,t.z,String(num(rest[0])),t===player?'#ff7070':'#fff');continue;}
-    if(type==='k'){const t=fighters[rest[0]];if(t){feed(fighters[a],t);burst(t.x,t.y+1,t.z,t.d.color,2.5);}continue;}
+    if(type==='k'){const t=fighters[rest[0]],from=fighters[a];if(t){if(from)feed(from,t);burst(t.x,t.y+1,t.z,t.d.color,2.5);}continue;}
     const f=fighters[a],fn={a:attack,q:skillQ,e:skillE}[type];
     if(!f||!fn) continue;
     const [face,x,y,z,squared,series,x_,seriesT]=rest.map(n=>num(n,100));
