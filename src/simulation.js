@@ -238,8 +238,8 @@ class MatchRoom {
     const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
     const length = Math.hypot(dx, dz) || 1;
     const distance = Math.min(length, 12);
-    const x = fighter.x + dx / length * distance;
-    const z = fighter.z + dz / length * distance;
+    const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
+    const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
     const y = groundAt(x, z, 0.1, 20, this.blocks);
     this.addZone({ owner: fighter.id, x, y, z, r: [0.9, 1.4, 2.3][n - 1],
       square: true, delay: 0.55, damage: [16, 24, 44][n - 1], label: `${n}²`, tall: n * 1.5 });
