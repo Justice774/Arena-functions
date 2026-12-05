@@ -162,11 +162,11 @@ class MatchRoom {
 }
 
 class FixedStepRunner {
-  constructor({ rooms = new Map(), tickRate = TICK_RATE, maxCatchUpTicks = MAX_CATCH_UP_TICKS } = {}) {
+  constructor({ rooms = new Map(), maxCatchUpTicks = MAX_CATCH_UP_TICKS } = {}) {
     if (!(rooms instanceof Map)) throw new TypeError('rooms must be a Map');
-    if (!Number.isInteger(tickRate) || tickRate < 1 || tickRate > 120) throw new RangeError('tickRate must be 1..120');
+    if (!Number.isInteger(maxCatchUpTicks) || maxCatchUpTicks < 1 || maxCatchUpTicks > 30) throw new RangeError('maxCatchUpTicks must be 1..30');
     this.rooms = rooms;
-    this.stepSeconds = 1 / tickRate;
+    this.stepSeconds = STEP_SECONDS;
     this.maxCatchUpTicks = maxCatchUpTicks;
     this.accumulator = 0;
     this.droppedSeconds = 0;
