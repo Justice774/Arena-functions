@@ -114,15 +114,15 @@ class MatchRoom {
     return true;
   }
 
-  addBarrier({ ownerId, x, z, nx, nz, half = 3, h = 2.6, baseY = 0, duration = 4 }) {
+  addBarrier({ ownerId, x, z, nx, nz, half = 3, height = 2.6, baseY = 0, duration = 4 }) {
     if (!this.fighters.has(ownerId) ||
         ![x, z, nx, nz, half, h, baseY, duration].every(Number.isFinite) ||
         Math.hypot(nx, nz) < 1e-9 || half <= 0 || half > 20 ||
-        h <= baseY || h > 20 || duration <= 0 || duration > 30) {
+        height <= 0 || height > 20 || ownerId === undefined || duration <= 0 || duration > 30) {
       throw new TypeError('Invalid barrier geometry or owner');
     }
     const barrier = {
-      owner: ownerId, x, z, nx, nz, half, h, baseY,
+      owner: ownerId, x, z, nx, nz, half, h: this.fighters.get(ownerId).y + height, baseY,
       expiresAt: this.elapsed + duration
     };
     this.walls.push(barrier);
