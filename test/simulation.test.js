@@ -655,5 +655,5 @@ test('√2 triangle is stopped by a hostile wall', () => {
   room.step(STEP_SECONDS, 110);
   for (let i = 0; i < 10; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(target.hp, target.maxHp);
-  assert.equal(room.events.some(event => event.type === 'triangle_hit'), false);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
 });
