@@ -33,6 +33,7 @@ class AuthoritativeTransport {
     ws.authRoomId = null;
     ws.authPlayerId = ws.clientId;
     ws.on('message', raw => {
+      if (ws.readyState !== 1) return;
       let message;
       try { message = JSON.parse(raw.toString()); } catch { this.send(ws, { type: 'error', code: 'BAD_JSON' }); return; }
       if (!plainObject(message) || typeof message.type !== 'string') { this.send(ws, { type: 'error', code: 'BAD_MESSAGE' }); return; }
@@ -63,6 +64,7 @@ class AuthoritativeTransport {
       if (!roomId) throw new Error('Could not allocate a room code');
       this.manager.createRoom({ roomId, mode, difficulty, player: { id: ws.authPlayerId, name: message.name.trim(), kind: message.kind, x: 0, z: 0 } });
       ws.authRoomId = roomId;
+      clearTimeout(ws.joinTimer); ws.joinTimer = null;
       this.clients.set(ws.authPlayerId, ws);
       this.send(ws, { type: 'joined', roomCode, roomId, playerId: ws.authPlayerId, owner: true, snapshot: this.manager.snapshot(roomId) });
       this.broadcastRoom(roomId);
@@ -75,6 +77,7 @@ class AuthoritativeTransport {
       const roomId = `arena-${roomCode}`;
       this.manager.joinRoom(roomId, { id: ws.authPlayerId, name: message.name.trim(), kind: message.kind, x: 0, z: 0 });
       ws.authRoomId = roomId;
+      clearTimeout(ws.joinTimer); ws.joinTimer = null;
       this.clients.set(ws.authPlayerId, ws);
       this.send(ws, { type: 'joined', roomCode, roomId, playerId: ws.authPlayerId, owner: false, snapshot: this.manager.snapshot(roomId) });
       this.broadcastRoom(roomId);
