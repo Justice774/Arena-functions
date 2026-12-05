@@ -2,6 +2,9 @@
 
 // Server-owned, deterministic match core. Network adapters only submit validated
 // input; clients never submit positions, health, kills, or collision outcomes.
+const { stepGroundMovement } = require('./movement');
+const { createDefaultArenaBlocks, groundAt, blocked } = require('./arena-world');
+
 const TICK_RATE = 60;
 const STEP_SECONDS = 1 / TICK_RATE;
 const MAX_FRAME_SECONDS = 0.25;
@@ -10,8 +13,6 @@ const MAX_HUMAN_PLAYERS = 10;
 const MAX_BOTS = 8;
 const ARENA_HALF_SIZE = 23.4;
 const PLAYER_SPEED = 7.2;
-const JUMP_SPEED = 9.5;
-const GRAVITY = 24;
 const MAX_INPUT_SEQ = 1e9;
 
 function finite(value, min, max) {
@@ -49,6 +50,8 @@ class MatchRoom {
     this.seed = Number.isSafeInteger(seed) ? seed >>> 0 : 1;
     this.maxPlayers = maxPlayers;
     this.fighters = new Map();
+    this.blocks = createDefaultArenaBlocks();
+    this.walls = [];
     this.tick = 0;
     this.snapshotVersion = 0;
     this.elapsed = 0;
@@ -62,6 +65,8 @@ class MatchRoom {
     const humans = [...this.fighters.values()].filter(f => !f.bot).length;
     if (humans >= this.maxPlayers) throw new Error('Room is full');
     const fighter = makeFighter({ id, name, kind, x, z });
+    fighter.y = groundAt(fighter.x, fighter.z, 0.55, 10, this.blocks);
+    fighter.grounded = true;
     this.fighters.set(id, fighter);
     return fighter;
   }
@@ -72,6 +77,8 @@ class MatchRoom {
     if (bots >= MAX_BOTS) throw new Error('Bot limit reached');
     if (this.fighters.has(id)) throw new Error('Fighter already exists');
     const fighter = makeFighter({ id, name, kind, bot: true, x, z });
+    fighter.y = groundAt(fighter.x, fighter.z, 0.55, 10, this.blocks);
+    fighter.grounded = true;
     this.fighters.set(id, fighter);
     return fighter;
   }
@@ -118,22 +125,16 @@ class MatchRoom {
       const stale = nowMs - fighter.lastInputAt > 500;
       const mx = stale ? 0 : input.mx;
       const mz = stale ? 0 : input.mz;
-      const length = Math.hypot(mx, mz);
-      const scale = length > 1 ? 1 / length : 1;
-      const oldX = fighter.x, oldZ = fighter.z;
-      fighter.x = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.x + mx * scale * PLAYER_SPEED * dt));
-      fighter.z = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, fighter.z + mz * scale * PLAYER_SPEED * dt));
-      fighter.vx = (fighter.x - oldX) / dt;
-      fighter.vz = (fighter.z - oldZ) / dt;
+      const movement = stepGroundMovement(fighter, {
+        mx, mz, speed: PLAYER_SPEED,
+        jumpWish: !stale && input.jump && !fighter.previousButtons.jump
+      }, {
+        blocked: (x, z, y, radius) => blocked(x, z, y, radius, this.blocks, this.walls),
+        groundAt: (x, z, radius, y) => groundAt(x, z, radius, y, this.blocks)
+      }, dt, { arenaLimit: ARENA_HALF_SIZE });
+      Object.assign(fighter, movement);
       const dx = input.aimX - fighter.x, dz = input.aimZ - fighter.z;
       if (!stale && (Math.abs(dx) + Math.abs(dz) > 1e-6)) fighter.face = Math.atan2(dx, dz);
-      if (!stale && input.jump && fighter.grounded) {
-        fighter.vy = JUMP_SPEED;
-        fighter.grounded = false;
-      }
-      fighter.vy -= GRAVITY * dt;
-      fighter.y = Math.max(0, fighter.y + fighter.vy * dt);
-      if (fighter.y === 0) { fighter.vy = 0; fighter.grounded = true; }
       if (!stale && (input.attack || (input.skillQ && !fighter.previousButtons.skillQ) || (input.skillE && !fighter.previousButtons.skillE))) {
         this.events.push({ tick: this.tick, playerId: fighter.id, seq: input.seq,
           attack: input.attack, skillQ: input.skillQ && !fighter.previousButtons.skillQ,
