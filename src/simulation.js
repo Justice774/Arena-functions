@@ -358,7 +358,7 @@ class MatchRoom {
         if (leap.done) {
           fighter.leap = null;
           for (const target of this.fighters.values()) {
-            if (target === fighter || !target.alive || target.bot === fighter.bot) continue;
+            if (target === fighter || !target.alive) continue;
             const distance = Math.hypot(target.x - fighter.x, target.y + 0.9 - fighter.y, target.z - fighter.z);
             if (distance < 4) this.applyDamage({
               attackerId: fighter.id, targetId: target.id,
