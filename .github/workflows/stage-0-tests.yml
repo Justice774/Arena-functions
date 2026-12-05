@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, fix/server-authoritative-multiplayer]
   push:
-    branches: [fix/stage-0-stability, fix/stage-1-host-stall]
+    branches: [fix/stage-0-stability, fix/stage-1-host-stall, fix/stage-2-guest-latency]
 
 permissions:
   contents: read
