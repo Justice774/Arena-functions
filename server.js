@@ -113,7 +113,7 @@ server.on('upgrade', (req, socket, head) => {
 wss.on('connection', (ws, req) => {
   ws.messageBucket = { tokens: MESSAGE_BURST, updatedAt: Date.now() };
   ws.joinTimer = setTimeout(() => {
-    if (!ws.room && ws.readyState === WebSocket.OPEN) ws.close(1008, 'Join required');
+    if (!ws.room && !ws.authRoomId && ws.readyState === WebSocket.OPEN) ws.close(1008, 'Join required');
   }, UNJOINED_TIMEOUT_MS).unref();
   ws.clientId = crypto.randomUUID();
   ws.presence = {};
