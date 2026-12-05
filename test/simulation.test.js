@@ -415,6 +415,17 @@ test('server 1/x wall blocks hostile damage but not its owner', () => {
     room.walls[0]
   ), true);
   assert.equal(room.applyDamage({ attackerId: other.id, targetId: enemy.id, amount: 20 }), false);
+  assert.equal(room.walls[0].owner, owner.id);
+  const { segmentBlockedByAnyBarrier } = require('../src/arena-geometry');
+  assert.equal(segmentBlockedByAnyBarrier(
+    { x: owner.x, y: owner.y + 1, z: owner.z },
+    { x: enemy.x, y: enemy.y + 1, z: enemy.z },
+    room.walls, owner.id
+  ), false);
+  assert.equal(owner.alive, true);
+  assert.equal(enemy.alive, true);
+  assert.equal(enemy.shield, 0);
+  assert.equal(room.status, 'playing');
   assert.equal(room.applyDamage({ attackerId: owner.id, targetId: enemy.id, amount: 20 }), true);
 });
 
