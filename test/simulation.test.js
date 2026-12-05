@@ -714,12 +714,14 @@ test('x² square series advances radius and damage, then resets after timeout', 
   room.submitInput(attacker.id, input(1, { aimX: 5, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
   room.step(STEP_SECONDS, 110);
   for (let i = 0; i < 55; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  attacker.cooldowns.attack = 0;
   room.submitInput(attacker.id, input(2, { aimX: 5, aimZ: 0, actions: [{ seq: 2, type: 'attack' }] }), 1100);
   room.step(STEP_SECONDS, 1110);
   assert.equal(attacker.series, 2);
   assert.equal(room.zones[0].r, 1.4);
   assert.equal(room.zones[0].damage, 24);
   for (let i = 0; i < 160; i++) room.step(STEP_SECONDS, 1200 + i * 16);
+  attacker.cooldowns.attack = 0;
   room.submitInput(attacker.id, input(3, { aimX: 5, aimZ: 0, actions: [{ seq: 3, type: 'attack' }] }), 4000);
   room.step(STEP_SECONDS, 4010);
   assert.equal(attacker.series, 1);
