@@ -26,7 +26,7 @@ test('validates client input types and ranges', () => {
 
 test('guests cannot publish game snapshots and hosts cannot publish input', () => {
   const validGame = { id: 'm1', m: 'frags', c: 0, l: 300, t: 0, o: 0, w: -1,
-    r: [['host', 'root2', 'Host', 0]], f: [Array(17).fill(0)], e: [] };
+    r: [['host', 'root2', 'Host', null]], f: [Array(17).fill(0)], e: [] };
   assert.deepEqual(validatePresence({ g: validGame }, 'host'), { g: validGame, host: true });
   assert.equal(validatePresence({ g: validGame }, 'client'), null);
   assert.equal(validatePresence({ inp: { bad: true } }, 'host'), null);
@@ -36,4 +36,11 @@ test('rejects object nicknames before they reach browser String conversion', () 
   assert.equal(validatePresence({ nick: { toString: 'boom' } }, 'client'), null);
   assert.deepEqual(validatePresence({ nick: 'Игрок', kind: 'root2' }, 'client'),
     { nick: 'Игрок', kind: 'root2', host: false });
+});
+
+test('accepts initial presence placeholders without treating them as live input', () => {
+  assert.deepEqual(validatePresence({ nick: 'Guest', kind: 'root2', inp: null, g: null }, 'client'),
+    { nick: 'Guest', kind: 'root2', host: false });
+  assert.deepEqual(validatePresence({ nick: 'Host', kind: 'root2', inp: null, g: null }, 'host'),
+    { nick: 'Host', kind: 'root2', host: true });
 });
