@@ -42,11 +42,12 @@ test('only the room owner can start and sequenced input changes server state', (
   host.receive({ type: 'start' });
   const room = manager.rooms.get('arena-abcde');
   assert.equal(room.status, 'playing');
-  guest.receive({ type: 'input', seq: 1, mx: 1, mz: 0, aimX: 10, aimZ: 0, attack: false, skillQ: false, skillE: false, jump: false });
+  guest.receive({ type: 'input', seq: 1, mx: 1, mz: 0, aimX: 10, aimZ: 0, attack: false, skillQ: false, skillE: false, jump: false, actions: [{ seq: 1, type: 'skillQ' }] });
   assert.equal(room.fighters.get('guest-id').input.seq, 1);
   transport.advance(1 / 60, Date.now());
   assert.ok(room.fighters.get('guest-id').x > 0);
   assert.equal(host.latest('snapshot').snapshot.tick, 1);
+  assert.equal(host.latest('snapshot').snapshot.fighters.find(f => f.id === 'guest-id').actionAck, 1);
 });
 
 test('rejects spoofed positions, invalid class ids and malformed controls', () => {
