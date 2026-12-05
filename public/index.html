@@ -833,7 +833,7 @@ function useSkill(id){
   (id==='q'?skillQ:skillE)(player,aimTarget());
 }
 function updateFighter(f,dt){
-  if(!f.alive){if(f.remote)discardRemoteEdges(f);f.dead-=dt;if(f.dead<=0) spawn(f);return;}
+  if(!f.alive){if(f===player)jumpPressed=false;if(f.remote)discardRemoteEdges(f);f.dead-=dt;if(f.dead<=0) spawn(f);return;}
   for(const k of ['cd','cdq','cde','shield','guard','absorb','boost','seriesT','keep','echo','held','lockT']) f[k]=Math.max(0,f[k]-dt);
   if(f.calm>0) f.calm=Math.max(0,f.calm-dt);
   else f.hp=Math.min(f.d.hp,f.hp+REGEN*dt);
@@ -1041,7 +1041,7 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,lastMessageAt=performance.now();
+      let selfId=null, ownPresence={}, peerList=[], closed=false, joined=false,ticksWithoutMessages=0;
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
@@ -1050,7 +1050,7 @@ function makePeerRooms(){
       });
       ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
       ws.addEventListener('message',ev=>{
-        lastMessageAt=performance.now();
+        ticksWithoutMessages=0;
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
           selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
@@ -1073,7 +1073,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));
           return Promise.resolve();
         },
-        isClosed(){return closed||ws.readyState!==WebSocket.OPEN||performance.now()-lastMessageAt>5000;},
+        isClosed(){if(closed||ws.readyState!==WebSocket.OPEN)return true;return ++ticksWithoutMessages>=25;},
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           ws.close();closed=true;return Promise.resolve();
@@ -1256,7 +1256,7 @@ function sendInput(){
   if(inp.jump&&player&&player.alive) net.count.j++;
   if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
   send({inp:{m:net.matchId,mx:round(inp.mx),mz:round(inp.mz),a:inp.aiming?1:0,f:inp.fire?1:0,
-    x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z),q:net.count.q,e:net.count.e,j:net.count.j}});
+    x:clamp(round(inp.aim.x),-100,100),y:clamp(round(inp.aim.y||0),-20,20),z:clamp(round(inp.aim.z),-100,100),q:net.count.q,e:net.count.e,j:net.count.j}});
 }
 // повторяем чужие атаки только для картинки: урон гость не считает
 function replay(events){
