@@ -80,6 +80,8 @@ class MatchRoom {
     this.walls = [];
     this.projectiles = [];
     this.projectileSeq = 0;
+    this.triangles = [];
+    this.triangleSeq = 0;
     this.tick = 0;
     this.snapshotVersion = 0;
     this.elapsed = 0;
@@ -148,6 +150,7 @@ class MatchRoom {
     const owned = this.walls.filter(wall => wall.owner === playerId);
     this.walls = this.walls.filter(wall => wall.owner !== playerId);
     this.projectiles = this.projectiles.filter(projectile => projectile.owner !== playerId);
+    this.triangles = this.triangles.filter(triangle => triangle.owner !== playerId);
     for (const wall of owned) this.events.push({ tick: this.tick, type: 'barrier_remove', ownerId: playerId, expiresAt: wall.expiresAt });
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
     return true;
@@ -212,6 +215,44 @@ class MatchRoom {
       if (!blocked(x, z, y, 0.55, this.blocks, this.walls) && y <= fighter.y + 3.3) return { x, y, z };
     }
     return null;
+  }
+
+  attackRoot2Triangle(fighter) {
+    const full = fighter.squared > 0;
+    if (full) fighter.squared--;
+    this.triangles.push({
+      id: ++this.triangleSeq, owner: fighter.id,
+      x: fighter.x, y: fighter.y, z: fighter.z,
+      angle: fighter.face, distance: 0.8, full, hit: []
+    });
+  }
+
+  updateTriangles(dt) {
+    for (let i = this.triangles.length - 1; i >= 0; i--) {
+      const triangle = this.triangles[i];
+      triangle.distance += 17 * dt;
+      const nx = Math.sin(triangle.angle), nz = Math.cos(triangle.angle);
+      const px = triangle.x + nx * triangle.distance;
+      const pz = triangle.z + nz * triangle.distance;
+      for (const target of this.fighters.values()) {
+        if (target.id === triangle.owner || !target.alive || triangle.hit.includes(target.id) ||
+            Math.abs(target.y - triangle.y) > 2.2) continue;
+        const dx = target.x - px, dz = target.z - pz;
+        const along = dx * nx + dz * nz;
+        const across = Math.abs(dx * nz - dz * nx);
+        const wide = triangle.full ? Math.min(-along, 4.4 + along) : -along;
+        if (along > 0.7 || along < -(triangle.full ? 4.4 : 2.2) - 0.5 ||
+            across > Math.max(0, wide) + 0.7) continue;
+        triangle.hit.push(target.id);
+        const tip = across < 0.55;
+        const rawDamage = (tip ? 28 * Math.SQRT2 : 28) * (triangle.full ? 1.25 : 1);
+        this.applyDamage({ attackerId: triangle.owner, targetId: target.id, amount: rawDamage });
+        this.events.push({ tick: this.tick, type: 'triangle_hit', triangleId: triangle.id, attackerId: triangle.owner, targetId: target.id, tip, full: triangle.full });
+      }
+      if (triangle.distance > 11 || solidAt(px, triangle.y + 1, pz, triangle.owner, this.blocks, this.walls)) {
+        this.triangles.splice(i, 1);
+      }
+    }
   }
 
   updateProjectiles(dt) {
@@ -316,6 +357,7 @@ class MatchRoom {
   executeAction(fighter, action) {
     if (action.type === 'jump') return;
     if (action.type === 'attack') {
+      if (fighter.kind === 'root2') this.attackRoot2Triangle(fighter);
       if (fighter.kind === 'inv') this.attackInversePull(fighter);
       if (fighter.kind === 'sin') this.attackSinWhip(fighter);
       if (fighter.kind === 'exp') this.projectiles.push({
@@ -543,6 +585,7 @@ class MatchRoom {
       fighter.previousButtons = { attack: input.attack, skillQ: input.skillQ, skillE: input.skillE, jump: input.jump };
     }
     this.updateProjectiles(dt);
+    this.updateTriangles(dt);
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
   }
 
@@ -551,6 +594,7 @@ class MatchRoom {
     return {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
+      triangles: this.triangles.map(triangle => ({ id: triangle.id, owner: triangle.owner, x: triangle.x, y: triangle.y, z: triangle.z, angle: triangle.angle, distance: triangle.distance, full: triangle.full })),
       projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, maxDistance: projectile.maxDistance })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
