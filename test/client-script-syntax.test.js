@@ -90,3 +90,24 @@ test('host stall discards queued guest edge inputs instead of firing them late',
   assert.ok(!afterStall.e);
   assert.equal(afterStall.jump, false);
 });
+
+
+test('host frame loop starts an input-discard window after a long stall', () => {
+  const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const match = html.match(/function frame\(now\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'frame function should exist');
+  const context = {
+    last: 0,
+    net: { role: 'host', hostStallUntil: 0 },
+    state: 'menu',
+    requestAnimationFrame: () => {},
+    camera: { position: { set: () => {} }, lookAt: () => {} },
+    renderer: { render: () => {} },
+    scene: {},
+    draw: () => {},
+    Math
+  };
+  vm.runInNewContext(match[0], context);
+  context.frame(1000);
+  assert.equal(context.net.hostStallUntil, 1350);
+});
