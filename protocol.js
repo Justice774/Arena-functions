@@ -89,11 +89,11 @@ function validatePresence(incoming, role) {
       if (typeof value !== 'string' || value.length > 16) return null;
       patch.kind = value;
     } else if (key === 'inp') {
-      if (value === null && role === 'host') continue;
+      if (value === null) continue;
       if (role !== 'client' || !validInput(value)) return null;
       patch.inp = value;
     } else if (key === 'g') {
-      if (value === null && role === 'client') continue;
+      if (value === null) continue;
       if (role !== 'host' || !validGame(value)) return null;
       patch.g = value;
     }
