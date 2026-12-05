@@ -2,7 +2,7 @@ name: Stage 0 protocol tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, fix/server-authoritative-multiplayer]
   push:
     branches: [fix/stage-0-stability]
 
