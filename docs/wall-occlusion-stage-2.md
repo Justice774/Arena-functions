@@ -17,4 +17,4 @@ This stage does **not** yet wire the helper into the live browser combat loop or
 
 ## Verification
 
-The 14 geometry test cases were run with Node.js 22 in an isolated local test harness and passed. The repository CI result must still be checked on the PR after GitHub Actions runs.
+The 15 geometry test cases were run with Node.js 22 in an isolated local test harness and passed. The repository CI result must still be checked on the PR after GitHub Actions runs.
