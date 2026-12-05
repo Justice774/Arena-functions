@@ -33,7 +33,7 @@ test('client cannot write position or health; server derives movement', () => {
   assert.equal(room.submitInput('p1', { ...input(2), x: 500, hp: 1 }, 102), false);
   room.step(STEP_SECONDS, 110);
   assert.ok(fighter.x > 0);
-  assert.equal(fighter.hp, 100);
+  assert.equal(fighter.hp, 120);
 });
 
 test('stale input becomes neutral after half a second', () => {
@@ -83,7 +83,7 @@ test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
   room.start();
   room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
-  assert.equal(target.hp, 100);
+  assert.equal(target.hp, 120);
 });
 
 test('server damage gate lets the 1/x wall owner attack through their own barrier', () => {
@@ -93,7 +93,7 @@ test('server damage gate lets the 1/x wall owner attack through their own barrie
   room.start();
   room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
   assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
-  assert.equal(target.hp, 87);
+  assert.equal(target.hp, 107);
 });
 
 test('server removes barriers after their authoritative lifetime expires', () => {
