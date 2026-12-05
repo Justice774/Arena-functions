@@ -1047,7 +1047,11 @@ function makePeerRooms(){
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('Сервер не отвечает')),12000);
+        const timer=setTimeout(()=>{
+          closed=true;closeReason='join_timeout';
+          try{ws.close();}catch{}
+          reject(new Error('Сервер не отвечает'));
+        },12000);
         waiters.push({resolve,reject,timer});
       });
       ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
@@ -1057,11 +1061,11 @@ function makePeerRooms(){
         if(msg.type==='welcome'){
           selfId=msg.id;peerList=(msg.peers||[]).map(p=>({...p,inputReceivedAt:performance.now()}));joined=true;settle(true);
         }else if(msg.type==='peers'){const old=new Map(peerList.map(p=>[p.id,p]));peerList=(msg.peers||[]).map(p=>{const prev=old.get(p.id);return {...p,inputReceivedAt:!prev||prev.inputSeq!==p.inputSeq?performance.now():prev.inputReceivedAt};});}
-        else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
+        else if(msg.type==='error'){closed=true;closeReason='join_rejected';try{ws.close();}catch{}settle(false,new Error(msg.message||'Ошибка сервера'));}
         else if(msg.type==='room_closed'){closed=true;closeReason='host_left';peerList=[];say('Хост завершил игру.');}
       });
       ws.addEventListener('close',()=>{closed=true;if(!closeReason)closeReason='socket_closed';peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
-      ws.addEventListener('error',()=>{if(!joined)settle(false,new Error('Ошибка соединения с сервером'));});
+      ws.addEventListener('error',()=>{if(!joined){closed=true;closeReason='socket_error';try{ws.close();}catch{}settle(false,new Error('Ошибка соединения с сервером'));}});
       await ready;
       const self={peer:selfId,presence:ownPresence,sameTab:true,kind:'player'};
       return {
