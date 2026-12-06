@@ -100,6 +100,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <script src="/arena-gameplay.js"></script>
 <script src="/arena-geometry.js"></script>
 <script src="/arena-world.js"></script>
+<script src="/arena-network.js"></script>
 
 <script>
 "use strict";
@@ -1588,7 +1589,8 @@ function clientStep(dt){
 }
 
 function replayServerEvents(events){
-  for(const ev of events){
+  const pending=window.ArenaNetwork.selectPendingEvents(events,net.eventSeq);
+  for(const ev of pending){
     if(!ev||!Number.isSafeInteger(ev.seq)||ev.seq<=net.eventSeq) continue;
     const f=fighters.find(x=>x.serverId===ev.fighterId);
     // Do not acknowledge an event until its owner exists locally and it can be replayed.
