@@ -27,7 +27,7 @@ The server-authoritative WebSocket path has passed a localhost integration test 
 - Movement and aim values are bounded; non-finite numeric input is rejected.
 - Q/E/jump are converted from monotonic counters into one-tick edge events.
 - Input older than 250 ms becomes neutral, preventing stuck movement or firing after a tab stall.
-- The browser echoes the server timestamp from its latest received snapshot; queued input packets more than 750 ms behind server time (or implausibly in the future) are rejected before sequence acknowledgement or token consumption. This prevents a delayed TCP backlog from replaying old movement/ability presses as fresh input after a long network stall. Legacy packets without this optional timestamp remain accepted.
+- The browser echoes the server timestamp from its latest received snapshot; queued input packets more than 750 ms behind server time (or implausibly in the future) are rejected before sequence acknowledgement or token consumption. Q/E/jump counters from rejected stale packets are consumed without firing, so delayed ability presses cannot replay after reconnect. Legacy packets without this optional timestamp remain accepted.
 - Catch-up work is bounded (5 ticks by default); excess backlog is dropped rather than causing a spiral of death.
 - Only a server-owned \`simulateTick\` callback can mutate the authoritative state. The runtime has no API for clients to submit positions, health, kills, cooldowns, or snapshots.
 
