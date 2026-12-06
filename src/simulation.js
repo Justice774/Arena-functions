@@ -58,7 +58,8 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0, respawnAt: null,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, echo: 0, squared: 0, leap: null, dash: null, series: 0, seriesT: 0, held: 0,
+    surge: 0, overheat: 0, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -88,6 +89,10 @@ class MatchRoom {
     this.cageSeq = 0;
     this.rings = [];
     this.ringSeq = 0;
+    this.fields = [];
+    this.fieldSeq = 0;
+    this.whips = [];
+    this.whipSeq = 0;
     this.tick = 0;
     this.snapshotVersion = 0;
     this.elapsed = 0;
@@ -267,18 +272,30 @@ class MatchRoom {
       const ring = this.rings[i];
       ring.t += dt;
       if (ring.t > 0) {
-        const radius = ring.t * 11;
+        const radius = ring.t * 9;
         for (const target of this.fighters.values()) {
           if (target.id === ring.owner || !target.alive || ring.hit.includes(target.id)) continue;
           const distance = Math.hypot(target.x - ring.x, target.z - ring.z);
           const dy = target.y + 0.4 - ring.y;
-          if (Math.abs(distance - radius) < 0.7 && dy > -0.8 && dy < 0.8) {
-            ring.hit.push(target.id);
-            this.applyDamage({ attackerId: ring.owner, targetId: target.id, amount: 14 });
-            this.events.push({ tick: this.tick, type: 'ring_hit', ringId: ring.id, attackerId: ring.owner, targetId: target.id });
+          const angle = Math.atan2(target.x - ring.x, target.z - ring.z);
+          const delta = Math.atan2(Math.sin(angle - (ring.angle ?? 0)), Math.cos(angle - (ring.angle ?? 0)));
+          if (Math.abs(distance - radius) >= (ring.arc ? 0.38 : 0.7) || dy <= (ring.arc ? -0.55 : -0.8) || dy >= (ring.arc ? 0.55 : 0.8)) continue;
+          if (ring.arc && Math.abs(delta) > ring.arc) continue;
+          if (ring.arc) {
+            let blockedPath = false;
+            const steps = Math.ceil(distance / 0.3);
+            for (let step = 1; step < steps; step++) {
+              const f = step / steps;
+              if (solidAt(ring.x + (target.x - ring.x) * f, ring.y, ring.z + (target.z - ring.z) * f, ring.owner, this.blocks, this.walls)) { blockedPath = true; break; }
+            }
+            if (blockedPath) continue;
           }
+          ring.hit.push(target.id);
+          this.applyDamage({ attackerId: ring.owner, targetId: target.id, amount: ring.arc ? 14 : 14 });
+          this.events.push({ tick: this.tick, type: ring.arc ? 'arc_hit' : 'ring_hit', ringId: ring.id, attackerId: ring.owner, targetId: target.id });
+          if (ring.arc) break;
         }
-        if (radius >= 10) this.rings.splice(i, 1);
+        if (radius >= (ring.arc ? 9 : 10)) this.rings.splice(i, 1);
       }
     }
   }
@@ -307,6 +324,68 @@ class MatchRoom {
       const y = groundAt(x, z, 0.1, 20, this.blocks);
       this.addZone({ owner: fighter.id, x, y, z, r: 1.3, delay: delay + i * 0.06,
         damage: 21, label: `period ${i}`, tall: 5, once });
+    }
+  }
+
+  updateFields(dt) {
+    for (let i = this.fields.length - 1; i >= 0; i--) {
+      const field = this.fields[i];
+      const owner = this.fighters.get(field.owner);
+      if (!owner || !owner.alive) { this.fields.splice(i, 1); continue; }
+      field.t += dt;
+      if (field.t < field.delay) continue;
+      const active = field.t - field.delay;
+      if (active >= field.duration) { this.fields.splice(i, 1); continue; }
+      field.radius = field.startRadius + (field.maxRadius - field.startRadius) * Math.min(1, active / field.duration);
+      field.tick += dt;
+      if (field.tick < field.tickEvery) continue;
+      field.tick -= field.tickEvery;
+      for (const target of this.fighters.values()) {
+        if (target.id === field.owner || !target.alive || Math.abs(target.y - field.y) >= 2 ||
+            Math.hypot(target.x - field.x, target.z - field.z) > field.radius + 0.4 ||
+            (field.nextHit[target.id] ?? 0) > active) continue;
+        const applied = this.applyDamage({ attackerId: field.owner, targetId: target.id, amount: field.damage,
+          origin: { x: field.x, y: field.y + 1, z: field.z } });
+        if (applied) field.nextHit[target.id] = active + field.tickEvery;
+        this.events.push({ tick: this.tick, type: 'field_tick', fieldId: field.id, attackerId: field.owner, targetId: target.id, applied });
+      }
+    }
+  }
+
+  updateWhips(dt) {
+    for (let i = this.whips.length - 1; i >= 0; i--) {
+      const whip = this.whips[i];
+      const owner = this.fighters.get(whip.owner);
+      if (!owner || !owner.alive) { this.whips.splice(i, 1); continue; }
+      whip.t += dt;
+      if (whip.t < whip.delay) continue;
+      const nx = Math.sin(whip.angle), nz = Math.cos(whip.angle);
+      let found = null;
+      for (let distance = 0.6; distance <= whip.maxDistance; distance += 0.2) {
+        const offset = Math.sin(distance * 1.8) * 0.9 * Math.min(1, distance / 2);
+        const x = whip.x + nx * distance + nz * offset;
+        const z = whip.z + nz * distance - nx * offset;
+        if (solidAt(x, whip.y + 1, z, whip.owner, this.blocks, this.walls)) break;
+        const candidates = [...this.fighters.values()].filter(target => target.id !== whip.owner && target.alive &&
+          target.shield <= 0 && !whip.hit.includes(target.id) && Math.abs(target.y - whip.y) <= 2.2 &&
+          Math.hypot(target.x - x, target.z - z) <= whip.width).sort((a,b) =>
+            Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z));
+        if (candidates.length) { found = { target: candidates[0], distance }; break; }
+      }
+      if (found) {
+        const target = found.target;
+        const targetAngle = Math.atan2(target.x - whip.x, target.z - whip.z);
+        const angularError = Math.abs(Math.atan2(Math.sin(targetAngle - whip.angle), Math.cos(targetAngle - whip.angle)));
+        const precise = angularError <= 0.2;
+        const wave = Math.abs(Math.sin(2 * whip.phase));
+        const rawDamage = (whip.crest ? 24 : 8 + 5 * wave) * (precise ? 1.25 : 1);
+        const applied = this.applyDamage({ attackerId: whip.owner, targetId: target.id, amount: rawDamage,
+          origin: { x: whip.x, y: whip.y + 1, z: whip.z } });
+        whip.hit.push(target.id);
+        this.events.push({ tick: this.tick, type: 'whip_hit', attackerId: whip.owner, targetId: target.id,
+          crest: whip.crest, precise, angularError, applied });
+      }
+      this.whips.splice(i, 1);
     }
   }
 
@@ -374,7 +453,11 @@ class MatchRoom {
   updateProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const projectile = this.projectiles[i];
-      let remaining = projectile.speed * dt;
+      if (projectile.delay > 0) { projectile.delay = Math.max(0, projectile.delay - dt); if (projectile.delay > 0) continue; }
+      const acceleration = projectile.type === 'sprout' ? (projectile.acceleration || 0) : 0;
+      const remainingDistance = projectile.speed * dt + 0.5 * acceleration * dt * dt;
+      if (acceleration) projectile.speed = Math.min(projectile.maxSpeed || 14, projectile.speed + acceleration * dt);
+      let remaining = remainingDistance;
       let done = false;
       while (remaining > 0 && !done) {
         const step = Math.min(0.3, remaining);
@@ -403,26 +486,18 @@ class MatchRoom {
               Math.abs(target.y - projectile.y) > 2.2 ||
               Math.hypot(target.x - x, target.z - z) > projectile.width) continue;
           const owner = this.fighters.get(projectile.owner);
-          if (owner && projectile.type === 'infect') {
-            target.sick = { ownerId: owner.id, n: 0, t: 0.3, child: false };
-            this.events.push({ tick: this.tick, type: 'infection', projectileId: projectile.id, attackerId: owner.id, targetId: target.id });
+          if (owner && projectile.type === 'sprout') {
+            const progress = Math.max(0, Math.min(1, (projectile.totalDistance || projectile.distance) / projectile.maxDistance));
+            const rawDamage = 5 + 21 * progress;
+            const applied = this.applyDamage({ attackerId: owner.id, targetId: target.id, amount: rawDamage,
+              origin: { x, y: projectile.y + 1, z } });
+            this.events.push({ tick: this.tick, type: 'sprout_hit', projectileId: projectile.id, attackerId: owner.id,
+              targetId: target.id, distance: projectile.totalDistance || projectile.distance, damage: rawDamage, applied });
             done = true; break;
           } else if (owner && projectile.type === 'spear') {
             projectile.hit.push(target.id);
             this.applyDamage({ attackerId: owner.id, targetId: target.id, amount: 13 });
             this.events.push({ tick: this.tick, type: 'spear_hit', projectileId: projectile.id, attackerId: owner.id, targetId: target.id });
-          } else if (owner) {
-            if (owner.lockId !== target.id && owner.keep <= 0) owner.x_ = 0;
-            owner.lockId = target.id;
-            owner.lockT = 0.65;
-            const rawDamage = 2 * Math.exp(0.28 * owner.x_);
-            this.applyDamage({
-              attackerId: owner.id, targetId: target.id, amount: rawDamage,
-              origin: { x: projectile.x, y: projectile.y + 1, z: projectile.z }
-            });
-            owner.x_ = Math.min(8, owner.x_ + 1);
-            this.events.push({ tick: this.tick, type: 'projectile_hit', projectileId: projectile.id, attackerId: owner.id, targetId: target.id, combo: owner.x_ });
-            done = true; break;
           }
         }
         if (projectile.totalDistance >= projectile.maxDistance) done = true;
@@ -433,29 +508,13 @@ class MatchRoom {
 
   attackSinWhip(fighter) {
     const wave = Math.abs(Math.sin(2 * this.elapsed));
-    const crest = wave > 0.9;
-    const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
-    const maxDistance = 9, width = 1.2;
-    const hit = new Set();
-    for (let distance = 0.6; distance <= maxDistance; distance += 0.3) {
-      const offset = Math.sin(distance * 1.8) * 0.9 * Math.min(1, distance / 2);
-      const x = fighter.x + nx * distance + nz * offset;
-      const z = fighter.z + nz * distance - nx * offset;
-      if (solidAt(x, fighter.y + 1, z, fighter.id, this.blocks, this.walls)) break;
-      for (const target of this.fighters.values()) {
-        if (target === fighter || !target.alive || target.shield > 0 || hit.has(target.id) ||
-            Math.abs(target.y - fighter.y) > 2.2 ||
-            Math.hypot(target.x - x, target.z - z) > width) continue;
-        hit.add(target.id);
-        const rawDamage = crest ? 24 : 8 + 5 * wave;
-        this.applyDamage({
-          attackerId: fighter.id, targetId: target.id, amount: rawDamage,
-          origin: { x: fighter.x, y: fighter.y + 1, z: fighter.z }
-        });
-        this.events.push({ tick: this.tick, type: 'whip_hit', attackerId: fighter.id, targetId: target.id, crest });
-      }
-    }
-    return hit.size;
+    const whip = { id: ++this.whipSeq, owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
+      angle: fighter.face, t: 0, delay: 0.3, maxDistance: 8, width: 0.55,
+      crest: wave > 0.9, phase: this.elapsed, hit: [] };
+    this.whips.push(whip);
+    this.events.push({ tick: this.tick, type: 'whip_windup', whipId: whip.id, owner: fighter.id,
+      x: whip.x, y: whip.y, z: whip.z, angle: whip.angle, crest: whip.crest, delay: whip.delay });
+    return whip.id;
   }
 
   attackInversePull(fighter) {
@@ -507,9 +566,10 @@ class MatchRoom {
         });
       }
       if (fighter.kind === 'sin') this.attackSinWhip(fighter);
-      if (fighter.kind === 'exp') this.projectiles.push({
-        id: ++this.projectileSeq, type: 'heat', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
-        angle: fighter.face, distance: 0.6, maxDistance: 9, speed: 28, width: 1.05
+      if (fighter.kind === 'exp' && fighter.surge <= 0) this.projectiles.push({
+        id: ++this.projectileSeq, type: 'sprout', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
+        angle: fighter.face, distance: 0.6, totalDistance: 0.6, delay: 0.25, maxDistance: 26,
+        speed: 5, acceleration: 5, maxSpeed: 14, width: 0.28
       });
       return;
     }
@@ -528,14 +588,20 @@ class MatchRoom {
         const y = groundAt(x, z, 0.1, 20, this.blocks);
         this.cages.push({ id: ++this.cageSeq, owner: fighter.id, x, y, z, radius: 2.55, t: 0 });
       } else if (fighter.kind === 'sin') {
-        for (let i = 0; i < 3; i++) this.rings.push({ id: ++this.ringSeq, owner: fighter.id, x: fighter.x, y: fighter.y + 0.4, z: fighter.z, t: -i * 0.35, hit: [] });
+        for (const offset of [-0.38, 0, 0.38]) this.rings.push({ id: ++this.ringSeq, owner: fighter.id,
+          x: fighter.x, y: fighter.y + 0.4, z: fighter.z, angle: fighter.face + offset, arc: 0.16, t: 0, hit: [] });
       } else if (fighter.kind === 'sq') {
         const point = this.reachablePoint(fighter, 13) || { x: fighter.x, y: fighter.y, z: fighter.z };
         fighter.leap = { x0: fighter.x, y0: fighter.y, z0: fighter.z, x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8 };
       } else if (fighter.kind === 'exp') {
-        this.projectiles.push({ id: ++this.projectileSeq, type: 'infect', owner: fighter.id,
-          x: fighter.x, y: fighter.y, z: fighter.z, angle: fighter.face,
-          distance: 0.6, maxDistance: 11, speed: 18, width: 1.1 });
+        const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
+        const length = Math.hypot(dx, dz) || 1, distance = Math.min(length, 10);
+        const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
+        const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
+        const y = groundAt(x, z, 0.1, 20, this.blocks);
+        this.fields.push({ id: ++this.fieldSeq, owner: fighter.id, x, y, z, t: 0, delay: 0.8, duration: 3,
+          startRadius: 0.9, maxRadius: 3, radius: 0.9, damage: 7, tickEvery: 0.5, tick: 0, nextHit: {} });
+        this.events.push({ tick: this.tick, type: 'field_cast', fieldId: this.fieldSeq, owner: fighter.id, x, y, z });
       } else if (fighter.kind === 'tan') {
         const once = new Set();
         for (const spread of [-0.4, 0, 0.4]) this.attackPillars(fighter, fighter.face + spread, 0.5, once);
@@ -549,7 +615,7 @@ class MatchRoom {
       if (fighter.kind === 'root2') fighter.squared = 2;
       if (fighter.kind === 'sin') { fighter.shield = Math.max(fighter.shield, 1.3); fighter.boost = 1.3; }
       if (fighter.kind === 'sq') fighter.guard = 2.5;
-      if (fighter.kind === 'exp') fighter.keep = 4;
+      if (fighter.kind === 'exp') { fighter.surge = 1.6; fighter.overheat = 0; }
       if (fighter.kind === 'tan') fighter.echo = 4;
       if (fighter.kind === 'abs') fighter.dash = { t: 0, a: fighter.face + 0.7, b: fighter.face - 0.7, dur: 0.34, speed: 26, damage: 16, hit: [] };
       if (fighter.kind === 'inv') {
@@ -588,7 +654,7 @@ class MatchRoom {
     Object.assign(fighter, {
       x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
       hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
-      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0, face: Math.atan2(-best.x, -best.z),
+      guard: 0, absorb: 0, calm: 0, boost: 0, echo: 0, squared: 0, leap: null, dash: null, surge: 0, overheat: 0, series: 0, seriesT: 0, held: 0, face: Math.atan2(-best.x, -best.z),
       cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
       previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
       pendingActions: []
@@ -623,41 +689,18 @@ class MatchRoom {
         continue;
       }
       if (fighter.bot) continue;
-      for (const key of ['shield', 'guard', 'absorb', 'boost', 'keep', 'echo']) {
+      for (const key of ['shield', 'guard', 'absorb', 'boost', 'echo']) {
         if (fighter[key] > 0) fighter[key] = Math.max(0, fighter[key] - dt);
         if (fighter[key] < 1e-9) fighter[key] = 0;
       }
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
-      fighter.lockT = Math.max(0, fighter.lockT - dt);
       fighter.seriesT = Math.max(0, fighter.seriesT - dt);
       fighter.held = Math.max(0, fighter.held - dt);
-      if (fighter.lockT <= 0 && fighter.keep <= 0) { fighter.x_ = 0; fighter.lockId = null; }
-      if (fighter.sick) {
-        const infection = fighter.sick;
-        infection.t -= dt;
-        if (infection.t <= 0) {
-          infection.t = 0.7;
-          const source = this.fighters.get(infection.ownerId);
-          if (!source) fighter.sick = null;
-          else {
-            const rawDamage = 4 * (2 ** infection.n);
-            this.applyDamage({ attackerId: source.id, targetId: fighter.id, amount: rawDamage });
-            this.events.push({ tick: this.tick, type: 'infection_pulse', attackerId: source.id, targetId: fighter.id, pulse: infection.n + 1, damage: rawDamage });
-            infection.n++;
-            if (infection.n === 2 && !infection.child) {
-              for (const other of this.fighters.values()) {
-                if (other === fighter || !other.alive || other.sick ||
-                    Math.hypot(other.x - fighter.x, other.z - fighter.z) >= 4) continue;
-                other.sick = { ownerId: source.id, n: 0, t: 0.5, child: true };
-                this.events.push({ tick: this.tick, type: 'infection_spread', attackerId: source.id, fromId: fighter.id, targetId: other.id });
-              }
-            }
-            if (infection.n >= 3) fighter.sick = null;
-          }
-        }
-        if (!fighter.alive) continue;
-      }
+      if (fighter.surge > 0) {
+        fighter.surge = Math.max(0, fighter.surge - dt);
+        if (fighter.surge === 0) fighter.overheat = 1.4;
+      } else if (fighter.overheat > 0) fighter.overheat = Math.max(0, fighter.overheat - dt);
       const input = fighter.input;
       // Stale input is fail-safe neutral: a backgrounded/disconnected client
       // cannot keep running or firing indefinitely.
@@ -679,8 +722,8 @@ class MatchRoom {
       for (const action of actions) {
         if ((fighter.dash || fighter.leap) && action.type !== 'jump') continue;
         if (action.type === 'attack') {
-          if (fighter.cooldowns.attack > 0) continue;
-          fighter.cooldowns.attack = rules.attackCooldown;
+          if (fighter.cooldowns.attack > 0 || (fighter.kind === 'exp' && fighter.surge > 0)) continue;
+          fighter.cooldowns.attack = fighter.kind === 'exp' ? 0.9 : fighter.kind === 'sin' ? 0.7 : rules.attackCooldown;
         } else if (action.type === 'skillQ') {
           if (fighter.cooldowns.skillQ > 0) continue;
           fighter.cooldowns.skillQ = rules.qCooldown;
@@ -715,7 +758,9 @@ class MatchRoom {
         }
       } else {
         let moveX = mx, moveZ = mz;
-        let speed = PLAYER_SPEED * (fighter.boost > 0 ? 1.45 : 1) * (fighter.guard > 0 ? 0.7 : 1) * (fighter.held > 0 ? 0.15 : 1);
+        let speed = PLAYER_SPEED * (fighter.boost > 0 ? 1.45 : 1) *
+          (fighter.kind === 'exp' && fighter.surge > 0 ? 1.5 : fighter.kind === 'exp' && fighter.overheat > 0 ? 0.6 : 1) *
+          (fighter.guard > 0 ? 0.7 : 1) * (fighter.held > 0 ? 0.15 : 1);
         if (fighter.dash) {
           const dash = fighter.dash;
           dash.t += dt;
@@ -748,6 +793,8 @@ class MatchRoom {
     this.updateProjectiles(dt);
     this.updateTriangles(dt);
     this.updateZones(dt);
+    this.updateFields(dt);
+    this.updateWhips(dt);
     this.updateCages(dt);
     this.updateRings(dt);
     if (this.events.length > 256) this.events.splice(0, this.events.length - 256);
@@ -759,16 +806,18 @@ class MatchRoom {
       roomId: this.id, tick: this.tick, version: this.snapshotVersion,
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
       cages: this.cages.map(cage => ({ id: cage.id, owner: cage.owner, x: cage.x, y: cage.y, z: cage.z, radius: cage.radius, t: cage.t })),
-      rings: this.rings.map(ring => ({ id: ring.id, owner: ring.owner, x: ring.x, y: ring.y, z: ring.z, t: ring.t, hit: ring.hit.slice() })),
+      rings: this.rings.map(ring => ({ id: ring.id, owner: ring.owner, x: ring.x, y: ring.y, z: ring.z, t: ring.t, angle: ring.angle ?? null, arc: ring.arc ?? null, hit: ring.hit.slice() })),
+      fields: this.fields.map(field => ({ id: field.id, owner: field.owner, x: field.x, y: field.y, z: field.z, t: field.t, delay: field.delay, duration: field.duration, radius: field.radius, startRadius: field.startRadius, maxRadius: field.maxRadius })),
+      whips: this.whips.map(whip => ({ id: whip.id, owner: whip.owner, x: whip.x, y: whip.y, z: whip.z, angle: whip.angle, t: whip.t, delay: whip.delay, maxDistance: whip.maxDistance, width: whip.width, crest: whip.crest })),
       zones: this.zones.map(zone => ({ id: zone.id, owner: zone.owner, x: zone.x, y: zone.y, z: zone.z, r: zone.r, rot: zone.rot, square: zone.square, delay: zone.delay, t: zone.t, damage: zone.damage, label: zone.label, tall: zone.tall, once: zone.once ? [...zone.once] : null })),
       triangles: this.triangles.map(triangle => ({ id: triangle.id, owner: triangle.owner, x: triangle.x, y: triangle.y, z: triangle.z, angle: triangle.angle, distance: triangle.distance, full: triangle.full })),
-      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, totalDistance: projectile.totalDistance ?? projectile.distance, maxDistance: projectile.maxDistance, bounce: projectile.bounce ?? 0 })),
+      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, totalDistance: projectile.totalDistance ?? projectile.distance, maxDistance: projectile.maxDistance, speed: projectile.speed, width: projectile.width, delay: projectile.delay ?? 0, empowered: !!projectile.empowered, bounce: projectile.bounce ?? 0 })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
         x: f.x, y: f.y, z: f.z, face: f.face, hp: f.hp,
         alive: f.alive, kills: f.kills, deaths: f.deaths, shield: f.shield,
-        guard: f.guard, absorb: f.absorb, boost: f.boost, keep: f.keep, echo: f.echo, squared: f.squared, sick: f.sick ? { ownerId: f.sick.ownerId, n: f.sick.n, t: f.sick.t, child: f.sick.child } : null,
+        guard: f.guard, absorb: f.absorb, boost: f.boost, echo: f.echo, squared: f.squared, surge: f.surge, overheat: f.overheat,
         leap: f.leap ? { t: f.leap.t, T: f.leap.T } : null, dash: f.dash ? { t: f.dash.t, dur: f.dash.dur } : null,
         respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
