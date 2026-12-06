@@ -1266,7 +1266,7 @@ function makePeerRooms(){
       let closed=false,connected=false,joined=false,serverMode=false,selfIsOwner=role==='host',reconnecting=false;
       const resumeKey='arena.resume.'+roomId;
       let resumeToken=null,lastInputSeq=-1,inputCounters={q:0,e:0,jump:0},resumedSession=false;
-      let reconnectTimer=null,reconnectStarted=0,reconnectAttempt=0,connectGeneration=0,initialTimer=null,socketConnectTimer=null,readySettled=false;
+      let reconnectTimer=null,reconnectStarted=0,reconnectAttempt=0,connectGeneration=0,initialTimer=null,socketConnectTimer=null,socketWelcomeTimer=null,readySettled=false;
       const statusListeners=new Set(),reconnectListeners=new Set();
       try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
       let resolveReady,rejectReady;
@@ -1291,15 +1291,18 @@ function makePeerRooms(){
         ws=socket;
         socketConnectTimer=setTimeout(()=>{if(generation===connectGeneration&&!closed&&socket.readyState!==WebSocket.OPEN){try{socket.close();}catch(e){if(isReconnect)scheduleReconnect();else settleError('Сервер не отвечает');}}},4000);
         socket.addEventListener('open',()=>{
-          if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;
+          if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
           if(generation!==connectGeneration||closed)return;
-          try{socket.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})}));}
+          try{socket.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})}));
+            if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);
+            socketWelcomeTimer=setTimeout(()=>{if(generation===connectGeneration&&!closed&&!joined){try{socket.close();}catch(e){if(isReconnect)scheduleReconnect();else settleError('Сервер не подтвердил вход в комнату');}}},4000);}
           catch(e){try{socket.close();}catch(ignore){}}
         });
         socket.addEventListener('message',ev=>{
           if(generation!==connectGeneration||closed)return;
           let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
           if(msg.type==='welcome'){
+            if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
             selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);
             if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
             resumedSession=msg.resumed===true;
@@ -1377,7 +1380,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));return Promise.resolve(true);
         },
         leave(){
-          closed=true;connected=false;if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;
+          closed=true;connected=false;if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
           if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           clearResume();resumeToken=null;notifyStatus('closed');if(ws)ws.close();return Promise.resolve();
         }
