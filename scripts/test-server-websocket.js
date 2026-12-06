@@ -91,6 +91,17 @@ async function connect(port) {
   const sockets = [];
   try {
     await waitHttp(port, child);
+    const health = await new Promise((resolve, reject) => {
+      http.get({ hostname: '127.0.0.1', port, path: '/healthz' }, res => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => body += chunk);
+        res.on('end', () => resolve({ statusCode: res.statusCode, body }));
+      }).on('error', reject);
+    });
+    assert.equal(health.statusCode, 200, 'Render health endpoint returns HTTP 200');
+    assert.deepEqual(JSON.parse(health.body), { status: 'ok' },
+      'health endpoint returns a minimal readiness response');
     const host = await connect(port); sockets.push(host);
     const room = 'arena-' + Math.random().toString(36).slice(2, 7).padEnd(5, 'a').slice(0, 5);
     const hostWelcome = waitFor(host, m => m.type === 'welcome');
