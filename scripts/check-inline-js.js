@@ -52,6 +52,12 @@ assert.equal(victim.hp,100,'blocked hits do not change health');
 sandbox.blocks=[];
 assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),true,'clear line of sight allows damage');
 assert.equal(victim.hp,90,'clear hits apply damage');
+sandbox.blocks=[];
+sandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
+victim.hp=100;
+assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),false,'central damage handler rejects hits through the 1/x wall');
+assert.equal(victim.hp,100,'wall-blocked hits do not change health');
+assert.equal(geometry.solidBlocksSegment({x:NaN,y:0,z:0},{x:2,y:0,z:0}),true,'invalid damage origins fail closed');
 
 const owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
