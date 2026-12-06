@@ -14,7 +14,7 @@ function makeRoom(id, steps, finished = false, finishOnAdvance = false) {
       advance(now) {
         this.lastNow = now;
         if (finishOnAdvance) this.match.finished = true;
-        return { steps, snapshot: finished ? null : { roomId: id, tick: now } };
+        return { steps, snapshot: this.match.finished ? null : { roomId: id, tick: now } };
       },
       snapshot(now) {
         return { roomId: id, tick: now, finished: this.match.finished };
