@@ -30,6 +30,29 @@ vm.runInNewContext(
   { filename: 'public/index.html:wall-geometry' }
 );
 const geometry = sandbox.__wallGeometry;
+
+const hurtStart = gameScript.indexOf('function hurt(');
+const hurtEnd = gameScript.indexOf('function feed(', hurtStart);
+if (hurtStart < 0 || hurtEnd <= hurtStart) throw new Error('Could not isolate damage handler');
+const damageSandbox = {
+  solidBlocksSegment: geometry.solidBlocksSegment,
+  wallBlocksSegment: geometry.wallBlocksSegment,
+  foe: () => true,
+  net: null, CALM: 5, diff: 1, mode: 'time', coop: false, GOAL: 7,
+  floatText: () => {}, rnd: () => 0, netLog: () => {}, burst: () => {},
+  feed: () => {}, teamKills: () => 0, finish: () => {}, fighters: []
+};
+vm.runInNewContext(gameScript.slice(hurtStart, hurtEnd), damageSandbox, {filename:'public/index.html:damage-handler'});
+const attacker = {d:{m:1},bot:false,calm:0,kills:0,hp:100};
+const victim = {alive:true,shield:0,absorb:0,guard:0,hp:100,d:{hp:100},calm:0};
+sandbox.walls=[];
+sandbox.blocks=[{x0:-.5,x1:.5,z0:-1,z1:1,h:2}];
+assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),false,'central damage handler rejects hits through cover');
+assert.equal(victim.hp,100,'blocked hits do not change health');
+sandbox.blocks=[];
+assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),true,'clear line of sight allows damage');
+assert.equal(victim.hp,90,'clear hits apply damage');
+
 const owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
 
@@ -57,6 +80,7 @@ assert.equal(geometry.solidBlocksSegment({x:-2,y:3,z:0},{x:2,y:3,z:0}),false,'ef
 
 console.log('PASS: syntax for ' + scripts.length + ' inline scripts');
 console.log('PASS: absolute 1/x wall ownership and vertical-span geometry');
+console.log('PASS: central damage handler blocks cover and permits clear hits');
 
 assert.equal(gameplay.sproutSpeed(0), 5);
 assert.equal(gameplay.sproutSpeed(1), 14);
