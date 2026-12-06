@@ -282,7 +282,7 @@ console.log('PASS: multiplayer peer lookups are cached and guest input updates a
 
 assert.ok(html.includes("new URLSearchParams(location.search).get('perf')==='1'"),'performance overlay is opt-in');
 assert.ok(html.includes('perfUpdateSum+=updateMs')&&html.includes('perfDrawSum+=renderStart-drawStart')&&html.includes('perfRenderSum+=end-renderStart'),'performance overlay separates simulation, DOM drawing, and WebGL render costs');
-assert.ok(html.includes('fighters '+fighters.length+'  effects '+effects.length'),'performance overlay reports active simulation load');
+assert.ok(html.includes("fighters '+fighters.length+'  effects '+effects.length"),'performance overlay reports active simulation load');
 console.log('PASS: optional performance overlay measures frame, simulation, draw and render costs');
 
 
