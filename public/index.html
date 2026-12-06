@@ -1310,7 +1310,6 @@ function makePeerRooms(){
             if(wasReconnect&&resumedSession){say('Соединение восстановлено. Продолжаем матч.');notifyStatus('connected');notifyReconnect();}
             else if(wasReconnect){notifyStatus('connected');notifyReconnect();}
             else if(resumedSession)say('Соединение восстановлено: ты вернулся в прежний матч.');
-            resolveReady();
           }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
           else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
           else if(msg.type==='state'){latestState=msg.state;}
@@ -1321,7 +1320,7 @@ function makePeerRooms(){
             if(!joined&&/возврата|истекло|недействителен/i.test(error.message))clearResume();
             if(!joined){settleError(error.message);return;}
             if(reconnecting&&/возврата|истекло|недействителен|комната с таким кодом/i.test(error.message)){
-              clearResume();closed=true;reconnecting=false;notifyStatus('failed');say('Время восстановления истекло. Нужно заново войти в комнату.');
+              clearResume();closed=true;connected=false;reconnecting=false;notifyStatus('failed');say('Время восстановления истекло. Нужно заново войти в комнату.');try{socket.close();}catch(e){}
             }else if(connected)say(error.message);
           }else if(msg.type==='room_closed'){closed=true;connected=false;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;notifyStatus('closed');say('Комната закрыта.');}
         });
