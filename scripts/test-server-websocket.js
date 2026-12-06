@@ -102,6 +102,22 @@ async function connect(port) {
     const g = await guestWelcome;
     assert.equal(g.authoritative, true);
 
+    // Exercise the real WebSocket room boundary at its advertised 10-player capacity.
+    const extras = [];
+    for (let i = 0; i < 8; i++) {
+      const ws = await connect(port); sockets.push(ws);
+      const welcome = waitFor(ws, m => m.type === 'welcome');
+      send(ws, { type: 'join', room, role: 'client', authoritative: true });
+      const joined = await welcome;
+      assert.equal(joined.authoritative, true);
+      extras.push({ ws, id: joined.id });
+    }
+    const overflow = await connect(port); sockets.push(overflow);
+    const fullRoomError = waitFor(overflow, m => m.type === 'error');
+    send(overflow, { type: 'join', room, role: 'client', authoritative: true });
+    assert.match((await fullRoomError).message, /максимум игроков \(10\)/,
+      'an eleventh WebSocket client is rejected before the match starts');
+
     send(host, { type: 'presence', presence: { nick: 'Host', kind: 'exp' } });
     send(guest, { type: 'presence', presence: { nick: 'Guest', kind: 'sin' } });
 
@@ -110,8 +126,10 @@ async function connect(port) {
     send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 1, bots: [] } });
     const first = await firstSnapshot;
     const matchId = first.snapshot.state.matchId;
-    assert.equal(first.snapshot.state.fighters.length, 2,
-      'server creates both human fighters without a browser host simulation');
+    assert.equal(first.snapshot.state.fighters.length, 10,
+      'server creates all ten human fighters without a browser host simulation');
+    assert.equal(first.snapshot.players.length, 10,
+      'authoritative snapshots include all ten connected players');
 
     const guestFighter = first.snapshot.state.fighters.find(f => f.clientId === g.id);
     assert.ok(guestFighter, 'snapshot maps a player connection to its server fighter');
@@ -127,6 +145,8 @@ async function connect(port) {
     assert.ok(Math.abs(Math.atan2(Math.sin(updatedGuest.face - Math.PI / 2),
       Math.cos(updatedGuest.face - Math.PI / 2))) < 0.1,
       'server applies the participant input to its own fighter state');
+    assert.equal(inputApplied.snapshot.players.find(p => p.id === g.id).lastInputSeq, 1,
+      'WebSocket snapshot acknowledges the guest input sequence');
 
     // A client-supplied world snapshot is ignored; the server keeps ticking its own state.
     send(host, { type: 'state', state: { forged: true, fighters: [], tick: 999999 } });
