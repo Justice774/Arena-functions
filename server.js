@@ -19,7 +19,7 @@ function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 
-const { broadcastSnapshot } = require('./server/snapshot-broadcast');
+const { broadcastSnapshot, MAX_SNAPSHOT_BUFFERED_BYTES } = require('./server/snapshot-broadcast');
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
     .map(c => ({ id: c.clientId, presence: c.presence || {} }));
