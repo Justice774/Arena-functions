@@ -207,4 +207,35 @@ const tangentEState = createMatchState({ fighters: [tangentE], arena: openArena 
 runTicks(tangentEState, 1, () => new Map([['tangent-e', { e: true }]]));
 assert.equal(tangentE.echo, 4, 'tangent E enables the echo status');
 
-console.log('PASS: server combat for red, blue, root2, square, inverse, absolute and tangent abilities');
+
+const puller = createFighterState({ id: 'puller', kind: 'inv', team: 1, descriptor });
+const pulledTarget = createFighterState({ id: 'pulled-target', kind: 'exp', team: 2, descriptor });
+puller.x = -7; puller.z = -8; puller.face = 0;
+pulledTarget.x = -7; pulledTarget.z = -3; pulledTarget.shield = 0;
+const pullState = createMatchState({ fighters: [puller, pulledTarget], arena: openArena });
+runTicks(pullState, 1, () => new Map([['puller', { fire: true }]]));
+assert.ok(pulledTarget.hp < pulledTarget.maxHp, 'inverse basic attack hitscan applies server damage');
+assert.ok(pulledTarget.z < -3, 'successful inverse hit pulls the target toward its owner');
+
+const spearOwner = createFighterState({ id: 'spear-owner', kind: 'abs', team: 1, descriptor });
+const spearTarget = createFighterState({ id: 'spear-target', kind: 'exp', team: 2, descriptor });
+spearOwner.x = -7; spearOwner.z = -8; spearOwner.face = 0;
+spearTarget.x = -7; spearTarget.z = -3; spearTarget.shield = 0;
+const spearState = createMatchState({ fighters: [spearOwner, spearTarget], arena: openArena });
+runTicks(spearState, 1, () => new Map([['spear-owner', { fire: true }]]));
+assert.equal(spearState.effects.length, 2, 'absolute basic attack creates two diverging spears');
+runTicks(spearState, 60);
+assert.ok(spearTarget.hp < spearTarget.maxHp, 'absolute spears travel and hit on the server');
+
+const tangentBasic = createFighterState({ id: 'tangent-basic', kind: 'tan', team: 1, descriptor });
+const tangentBasicTarget = createFighterState({ id: 'tangent-basic-target', kind: 'exp', team: 2, descriptor });
+tangentBasic.x = -7; tangentBasic.z = -8; tangentBasic.face = 0;
+tangentBasicTarget.x = -7; tangentBasicTarget.z = -5.3; tangentBasicTarget.shield = 0;
+const tangentBasicState = createMatchState({ fighters: [tangentBasic, tangentBasicTarget], arena: openArena });
+runTicks(tangentBasicState, 1, () => new Map([['tangent-basic', { fire: true }]]));
+assert.ok(tangentBasicState.effects.length > 0, 'tangent basic attack creates delayed pillar effects');
+runTicks(tangentBasicState, 60);
+assert.ok(tangentBasicTarget.hp < tangentBasicTarget.maxHp,
+  'tangent basic attack pillars damage targets server-side');
+
+console.log('PASS: all seven classes have server-side basic attacks and Q/E ability slices');
