@@ -16,10 +16,11 @@ function client(bufferedAmount = 0, ack = 0) {
 const slow = client(MAX_SNAPSHOT_BUFFERED_BYTES + 1);
 const healthy = client();
 const acknowledged = client(0, 4);
+const acknowledgedPeer = client(0, 4);
 const healthyPeer = client();
 const closed = client();
 closed.readyState = 3;
-const room = { clients: new Set([slow, healthy, healthyPeer, acknowledged, closed]) };
+const room = { clients: new Set([slow, healthy, healthyPeer, acknowledged, acknowledgedPeer, closed]) };
 
 const first = {
   type: 'server_state', roomId: 'arena-test', tick: 100, serverTime: 5000,
@@ -34,12 +35,17 @@ broadcastSnapshot(room, first);
 assert.equal(slow.sent.length, 0, 'a congested socket is not given another snapshot');
 assert.equal(healthy.sent.length, 1, 'healthy socket receives the current snapshot');
 assert.equal(acknowledged.sent.length, 1);
+assert.equal(acknowledgedPeer.sent.length, 1);
+assert.equal(acknowledged.sent[0], acknowledgedPeer.sent[0],
+  'clients with the same nonzero event acknowledgement share one filtered serialization');
 assert.equal(healthyPeer.sent.length, 1);
 assert.equal(closed.sent.length, 0, 'closed sockets are ignored');
 assert.equal(healthy.sent[0], healthyPeer.sent[0],
   'clients with the same event acknowledgement share one serialized snapshot');
 const healthyPayload = JSON.parse(healthy.sent[0]);
 const ackPayload = JSON.parse(acknowledged.sent[0]);
+assert.equal(first.state.events.length, 2,
+  'per-client event filtering does not mutate the authoritative snapshot');
 assert.deepEqual(healthyPayload.snapshot.state.events.map(e => e.seq), [4, 5]);
 assert.deepEqual(ackPayload.snapshot.state.events.map(e => e.seq), [5],
   'each client receives only events newer than its own acknowledgement');
