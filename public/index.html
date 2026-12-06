@@ -239,6 +239,11 @@ function blocked(x,z,y,r=.55){
 // Move in <=0.2-unit samples so fast dashes cannot tunnel through thin cover.
 // The optional end height lets jumps clear low obstacles only when their arc is high enough.
 function sweepMove(x,z,dx,dz,y,r=.55,yEnd=y){
+  // If a newly created wall overlaps a fighter, preserve the emergency escape
+  // behavior instead of pinning them permanently inside the solid.
+  if(yEnd===y&&blocked(x,z,y,r)) return {
+    x:clamp(x+dx,-ARENA+.6,ARENA-.6),y,z:clamp(z+dz,-ARENA+.6,ARENA-.6)
+  };
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.2));
   let px=x,pz=z,py=y;
   for(let i=1;i<=steps;i++){
