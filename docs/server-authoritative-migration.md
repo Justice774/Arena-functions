@@ -11,7 +11,7 @@ New browser-created rooms request the server-authoritative mode:
 - If the creator disconnects, ownership transfers and the server simulation continues.
 - The old host-relay protocol remains as a compatibility fallback for clients that do not request authoritative mode. It is not used by the updated browser adapter.
 
-The server-authoritative WebSocket path has passed a localhost integration test for room creation/join, participant input, rejection of forged client snapshots, owner disconnect, continued simulation, and rematch. A deterministic 300-tick simulation/load check also passed at 2, 5, and 10 connected players. In the latest CI run, average tick cost was approximately 0.046 ms / 0.070 ms / 0.061 ms, with serialized snapshots of 2,435 / 5,942 / 9,510 bytes respectively. These are in-process CI measurements, not Render/network benchmarks. A real two-device / two-network playtest and deployed 2/5/10-player load tests are still outstanding.
+The server-authoritative WebSocket path has passed a localhost integration test for room creation/join, participant input, rejection of forged client snapshots, owner disconnect, continued simulation, and rematch. A deterministic 300-tick simulation/load check also passed at 2, 5, and 10 connected players. In the latest CI run, average tick cost was approximately 0.044 ms / 0.057 ms / 0.073 ms, with serialized snapshots of 2,492 / 6,060 / 9,621 bytes respectively. These are in-process CI measurements, not Render/network benchmarks. A real two-device / two-network playtest and deployed 2/5/10-player load tests are still outstanding.
 
 ## New server runtime foundation
 
