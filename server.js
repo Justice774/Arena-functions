@@ -237,7 +237,10 @@ wss.on('connection', ws => {
         if (msg.role === 'host') rooms.delete(msg.room);
         return send(ws, { type:'error', message:'Не удалось добавить игрока в комнату' });
       }
-      if (room.authoritative && !room.host && room.game.ownerId === ws.clientId) room.host = ws;
+      if (room.authoritative && !room.host) {
+        if (room.game.ownerId !== ws.clientId) room.game.transferOwnership(room.game.ownerId, ws.clientId);
+        room.host = ws;
+      }
       if (room.host === ws) ws.presence = { ...ws.presence, host: true };
       const runtimePlayer = room.authoritative && room.game.runtime ? room.game.runtime.players.get(ws.clientId) : null;
       send(ws, { type:'welcome', id:ws.clientId, resumeToken:ws.resumeToken, resumed,
