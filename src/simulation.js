@@ -795,7 +795,6 @@ class MatchRoom {
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
         series: f.series, seriesT: f.seriesT, held: f.held,
         heatStacks: f.heatStacks, overdrive: f.overdrive,
-        heatStacks: f.heatStacks, overdrive: f.overdrive,
         cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
       })),
       events: this.events.slice()
