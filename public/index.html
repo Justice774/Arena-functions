@@ -320,7 +320,7 @@ function addFighter(kind,name,bot){
   const f={team:fighters.length+10,kind,d:KINDS[kind],name,bot,x:0,y:0,z:0,vy:0,face:0,kills:0,deaths:0,
     cd:0,cdq:0,cde:0,mesh:makeBody(kind),ai:{think:0,strafe:1,stuck:0,err:0}};
   f.tag=document.createElement('div');f.tag.className='tag';
-  f.tag.innerHTML=`${name}<span><i></i></span>`;$('labels').appendChild(f.tag);
+  f.tag.innerHTML=`${name}<span><i></i></span>`;f.hpBar=f.tag.querySelector('i');$('labels').appendChild(f.tag);
   fighters.push(f);spawn(f);return f;
 }
 function spawn(f){
@@ -406,7 +406,15 @@ function splash(owner,x,y,z,R,max,label){
 const basic=color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7,depthWrite:false,side:THREE.DoubleSide});
 function flash(mesh,life){scene.add(mesh);effects.push({type:'flash',m:mesh,t:0,life});}
 const foe=(a,b)=>a!==b&&a.team!==b.team;
-const enemies=f=>fighters.filter(t=>t.alive&&foe(f,t));
+// Reuse one enemy list per owner: effects and projectiles query this every frame.
+const enemyLists=new WeakMap();
+const enemies=f=>{
+  let list=enemyLists.get(f);
+  if(!list){list=[];enemyLists.set(f,list);}
+  list.length=0;
+  for(const t of fighters) if(t.alive&&foe(f,t)) list.push(t);
+  return list;
+};
 const teamKills=team=>fighters.reduce((n,f)=>n+(f.team===team?f.kills:0),0);
 const angleDiff=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
 // длина до первой стены
@@ -1191,7 +1199,7 @@ M.core.position.y=.95+Math.sin(time*4+f.x)*.07;
     M.core.scale.setScalar(1+f.x_*.045);
     if(f.alive){
       place(f.tag,f.x,f.y+2.4,f.z);
-      const bar=f.tag.querySelector('i');bar.style.width=Math.max(0,f.hp/f.d.hp*100)+'%';
+      const bar=f.hpBar;bar.style.width=Math.max(0,f.hp/f.d.hp*100)+'%';
       bar.style.background=f===player?'#4fd67a':'#ff5a5a';
     }else f.tag.style.display='none';
   }
