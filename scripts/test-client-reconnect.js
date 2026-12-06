@@ -43,12 +43,15 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   first.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
     resumeToken: 'a'.repeat(64), peers: [], lastInputSeq: 4, inputCounters: { q: 2, e: 1, jump: 3 } }) });
   const room = await roomPromise;
+  first.emit('message', { data: JSON.stringify({ type: 'server_state', snapshot: { tick: 10, state: { matchId: 'match-1' } } }) });
+  assert.equal(room.latestState().tick, 10, 'latest server snapshot is exposed to the game loop');
   let status = [];
   let recovered = null;
   room.onStatus(value => status.push(value));
   room.onReconnect(value => { recovered = value; });
   first.close();
   assert.equal(room.isConnected, false, 'closed transport is not reported as connected');
+  assert.equal(room.latestState(), null, 'stale pre-disconnect snapshots are discarded');
   assert.deepEqual(status, ['reconnecting']);
   assert.equal(await room.sendInput({ seq: 5 }), false, 'inputs are not queued while disconnected');
   await wait(450);
