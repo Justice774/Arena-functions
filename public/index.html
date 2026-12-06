@@ -915,7 +915,7 @@ function updateFighter(f,dt){
     if(k.t<=0){
       k.t=.7;burst(f.x,f.y+1,f.z,k.from.d.color,.7+k.n*.6);
       hurt(f,4*2**k.n,k.from,`4·2^${k.n}`);k.n++;
-      if(k.n===2&&!k.child) for(const o of enemies(k.from)) if(o!==f&&!o.sick&&Math.hypot(o.x-f.x,o.z-f.z)<4){beam2(f,o,k.from.d.color);o.sick={from:k.from,n:0,t:.5,child:true};}
+      if(k.n===2&&!k.child) for(const o of enemies(k.from)) if(o!==f&&!o.sick&&Math.hypot(o.x-f.x,o.z-f.z)<4&&!solidBlocksSegment(f,o)){beam2(f,o,k.from.d.color);o.sick={from:k.from,n:0,t:.5,child:true};}
       if(k.n>=3) f.sick=null;
     }
     if(!f.alive) return;
@@ -971,7 +971,7 @@ function updateEffects(dt){
       done=moveRay(e,dt);
       if(done){e.geo.dispose();e.mat2.dispose();}
     }else if(e.type==='cage'){
-      if(e.t>.3&&e.t<1.1) for(const t of enemies(e.owner)) if(t.shield<=0&&Math.abs(t.y-e.y)<2&&Math.hypot(t.x-e.x,t.z-e.z)<e.R) t.held=.1;
+      if(e.t>.3&&e.t<1.1) for(const t of enemies(e.owner)) if(t.shield<=0&&Math.abs(t.y-e.y)<2&&Math.hypot(t.x-e.x,t.z-e.z)<e.R&&!solidBlocksSegment(e,t)) t.held=.1;
       e.m.rotation.y=Math.sin(e.t*20)*.05;done=e.t>=1.1;
       if(done) for(const t of enemies(e.owner)) if(Math.abs(t.y-e.y)<2&&Math.hypot(t.x-e.x,t.z-e.z)<e.R){hurt(t,40,e.owner,'a² + b² = c²');burst(t.x,t.y+1,t.z,e.owner.d.color,1.5);}
     }else if(e.type==='tri'){
