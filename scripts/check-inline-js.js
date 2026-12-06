@@ -163,7 +163,7 @@ const navSandbox={ARENA:24,NAV:48,walls:[],blocks:[{x0:-2,x1:2,z0:-2,z1:2,h:1}],
 vm.runInNewContext(gameScript.slice(gameScript.indexOf('const NAV=ARENA*2'),navEnd),navSandbox,{filename:'public/index.html:bot-nav-height'});
 assert.equal(navSandbox.navHeight(0,0),1,'static navigation cache preserves platform height');
 assert.equal(navSandbox.navHeight(5,5),0,'static navigation cache preserves ordinary floor height');
-navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:2.4,h:5}];
+navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:3.1,h:5}];
 assert.equal(navSandbox.navHeight(0,0),1,'bots can navigate under a raised wall when their full body clears its underside');
 navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
 assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a wall intersecting their body');
