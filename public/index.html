@@ -122,7 +122,7 @@ const KINDS={
    q:['Пифагор',10],e:['(√2)² = 2',9],
    qd:'треугольная клетка в прицеле: держит врага и через 1,1 с бьёт',ed:'2 выстрела складывают треугольники в квадрат',
    f:x=>Math.sqrt(x),dom:[-.5,4,-.5,2.4]},
- sin:{name:'y = sin x',color:'#38d6ff',hp:100,m:0.66,range:7,max:9,rate:.7,delay:0,
+ sin:{name:'y = sin x',color:'#38d6ff',hp:100,m:1.0,range:7,max:9,rate:.7,delay:0,
    desc:'Хлыст-синусоида. На гребне волны (|sin| > 0,9) критический удар: лови ритм по графику.',
    q:['Резонанс',8],e:['Сдвиг фазы',9],
    qd:'три расходящиеся волны (перепрыгивай)',ed:'1,3 с неуязвимости и ускорения',
@@ -137,7 +137,7 @@ const KINDS={
    q:['Разрыв',6],e:['Асимптота',10],
    qd:'телепорт в точку прицела',ed:'стена: враги не пройдут и не пробьют, а ты бьёшь сквозь неё',
    f:x=>1/x,dom:[-5,5,-5,5]},
- exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:0.93,range:7,max:9,rate:.9,delay:0,fly:14,
+ exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:1.15,range:7,max:9,rate:.9,delay:0,fly:14,
    desc:'Росток ускоряется в полёте и становится опаснее с расстоянием. Q — растущее поле, E — разгон с перегревом.',
    q:['Зона роста',9],e:['Всплеск',11],
    qd:'сажает поле, которое растёт и наносит периодический урон',ed:'1,6 с ускорения; атака заблокирована на 3 с, затем замедление',
@@ -1592,6 +1592,19 @@ function replayServerEvents(events){
   const pending=window.ArenaNetwork.selectPendingEvents(events,net.eventSeq);
   for(const ev of pending){
     if(!ev||!Number.isSafeInteger(ev.seq)||ev.seq<=net.eventSeq) continue;
+    if(ev.type==='h'){
+      const target=fighters.find(x=>x.serverId===ev.targetId);
+      if(!target) break;
+      net.eventSeq=ev.seq;
+      floatText(target.x+rnd(-.35,.35),target.y+2.2,target.z,String(num(ev.damage)),
+        target===player?'#ff7070':'#fff');
+      if(ev.killed){
+        const source=fighters.find(x=>x.serverId===ev.sourceId);
+        burst(target.x,target.y+1,target.z,target.d.color,2.5);
+        if(source) feed(source,target);
+      }
+      continue;
+    }
     const f=fighters.find(x=>x.serverId===ev.fighterId);
     // Do not acknowledge an event until its owner exists locally and it can be replayed.
     if(!f) break;
