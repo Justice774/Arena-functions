@@ -11,7 +11,7 @@ New browser-created rooms request the server-authoritative mode:
 - If the creator disconnects, ownership transfers and the server simulation continues.
 - The old host-relay protocol remains as a compatibility fallback for clients that do not request authoritative mode. It is not used by the updated browser adapter.
 
-The server-authoritative WebSocket path has passed a localhost integration test for room creation/join, participant input, rejection of forged client snapshots, owner disconnect, continued simulation, and rematch. It has not yet passed a real two-device / two-network playtest or the 2/5/10-player load gates.
+The server-authoritative WebSocket path has passed a localhost integration test for room creation/join, participant input, rejection of forged client snapshots, owner disconnect, continued simulation, and rematch. A deterministic 300-tick simulation/load check also passed at 2, 5, and 10 connected players. In the latest CI run, average tick cost was approximately 0.046 ms / 0.070 ms / 0.061 ms, with serialized snapshots of 2,435 / 5,942 / 9,510 bytes respectively. These are in-process CI measurements, not Render/network benchmarks. A real two-device / two-network playtest and deployed 2/5/10-player load tests are still outstanding.
 
 ## New server runtime foundation
 
@@ -61,5 +61,5 @@ This is the fixed-step simulation foundation used by the new server-authoritativ
 - Two clients in different networks can move, attack, use Q/E, die, respawn, and finish a match with server-verified outcomes.
 - A stalled/disconnected client cannot freeze the simulation or leave inputs stuck.
 - Deterministic tests cover geometry, all seven classes, damage, cooldowns, bots, and match endings.
-- Load tests cover 2, 5, and 10 concurrent players, with tick duration and snapshot size measured.
-- Only after these gates pass should the legacy host-authoritative protocol be removed and the new mode deployed.
+- CI simulation checks cover 2, 5, and 10 concurrent players, with tick duration and snapshot size measured. Repeat these under real WebSocket/network load on the deployed service.
+- Only after real-device and deployed load gates pass should the legacy host-authoritative protocol be removed.
