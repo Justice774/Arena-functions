@@ -42,7 +42,7 @@ function chooseSpawn(fighter, fighters, arena, random = Math.random) {
     if (arena.geometry.blocked(x, z, y, FIGHTER_RADIUS)) continue;
     let nearest = 99;
     for (const other of fighters || []) {
-      if (other !== fighter && other.alive) {
+      if (other && other !== fighter && other.alive && Number.isFinite(other.x) && Number.isFinite(other.z)) {
         nearest = Math.min(nearest, Math.hypot(other.x - x, other.z - z));
       }
     }
@@ -129,7 +129,10 @@ function stepLifecycle(fighter, dt, options = {}) {
   ];
   for (const key of timers) fighter[key] = Math.max(0, finite(fighter[key]) - dt);
   if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
-  else fighter.hp = Math.min(fighter.maxHp, fighter.hp + finite(options.regenPerSecond, DEFAULT_REGEN_PER_SECOND) * dt);
+  else {
+    const regen = Math.max(0, finite(options.regenPerSecond, DEFAULT_REGEN_PER_SECOND));
+    fighter.hp = Math.min(fighter.maxHp, finite(fighter.hp) + regen * dt);
+  }
 
   if (fighter.lockT <= 0 && fighter.keep <= 0) {
     fighter.x_ = 0;
@@ -139,13 +142,14 @@ function stepLifecycle(fighter, dt, options = {}) {
 }
 
 function applyDamage(target, amount, source, options = {}) {
-  if (!target || !target.alive || target.shield > 0 || !Number.isFinite(amount) || amount <= 0) {
+  if (!target || !target.alive || !Number.isFinite(amount) || amount <= 0) {
     return { applied: false, reason: 'protected' };
   }
   if (source === target) return { applied: false, reason: 'self_hit' };
   if (source && source.team != null && target.team != null && source.team === target.team) {
     return { applied: false, reason: 'friendly_fire' };
   }
+  if (target.shield > 0) return { applied: false, reason: 'protected' };
   if (typeof options.canHit === 'function' && !options.canHit(source, target)) {
     return { applied: false, reason: 'blocked' };
   }
@@ -178,7 +182,9 @@ function applyDamage(target, amount, source, options = {}) {
   target.vx = target.vy = target.vz = 0;
   if (source && source !== target) {
     source.kills = finite(source.kills) + 1;
-    source.hp = Math.min(source.maxHp, finite(source.hp) + 30);
+    const cap = Number.isFinite(source.maxHp) ? source.maxHp
+      : (source.d && Number.isFinite(source.d.hp) ? source.d.hp : Infinity);
+    source.hp = Math.min(cap, finite(source.hp) + 30);
   }
   return { applied: true, damage, killed: true, killerId: source && source.id || null };
 }
