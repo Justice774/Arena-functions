@@ -1397,7 +1397,7 @@ function hostStart(){
     const bots=Array.from({length:nbots},(_,i)=>({kind:pool[i%pool.length],name:`Бот ${i+1}`}));
     startMatch(()=>{player=addFighter(chosen,myNick(),false);});
     coop=together;
-    net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.matchId=null;net.lastSnapshotTick=-1;net.inputSent=0;
+    net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.matchId=null;net.lastSnapshotTick=-1;net.pendingJump=false;net.inputSent=0;
     net.room.startMatch({mode:$('mode').value,difficulty:+$('diff').value,coop:together,bots})
       .catch(error=>say(error.message||'Не удалось запустить матч'));
     say('Сервер запускает матч…');
@@ -1544,7 +1544,7 @@ function serverStep(dt){
   const newSnapshot=snapshot.tick!==net.lastSnapshotTick;
   if(newSnapshot) net.lastSnapshotTick=snapshot.tick;
   if(g.matchId&&net.matchId!==g.matchId){
-    net.matchId=g.matchId;net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.lastSnapshotTick=-1;net.inputSent=0;
+    net.matchId=g.matchId;net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.lastSnapshotTick=-1;net.pendingJump=false;net.inputSent=0;
     startMatch(()=>{
       for(const v of g.fighters||[]){
         const f=addFighter(kindOf(v.kind),clean(v.name)||'Игрок',!!v.bot);
@@ -1556,6 +1556,8 @@ function serverStep(dt){
   }
   if(!net.matchId||net.matchId!==g.matchId) return;
   const localControls=dt>0&&state==='play'&&player?localInput():null;
+  if(localControls?.jump) net.pendingJump=true;
+  if(localControls) localControls.jump=!!net.pendingJump;
   net.game=g;coop=!!g.coop;mode=g.mode==='time'?'time':'frags';
   time=num(g.elapsed);left=Math.max(0,num(g.timeLimit)-time);
   for(const v of g.fighters||[]){
@@ -1609,6 +1611,7 @@ function sendInput(input=null){
       fire:!!inp.fire,aim:{x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z)},
       q:net.count.q,e:net.count.e,jump:net.count.j
     }).catch(()=>{});
+    if(inp.jump) net.pendingJump=false;
     return;
   }
   const now=performance.now();
