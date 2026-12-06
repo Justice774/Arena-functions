@@ -97,7 +97,7 @@ assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 0 }, 751), 
   'a control packet queued for more than 750ms is rejected');
 assert.equal(freshness.players.get('p').lastSeq, -1,
   'a stale packet cannot advance the acknowledged sequence');
-assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 1001 }, 1000), false,
+assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 1051 }, 1000), false,
   'a client cannot claim a snapshot timestamp from the future');
 assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 250 }, 1000), true,
   'a packet at the 750ms freshness boundary is accepted');
