@@ -45,7 +45,7 @@ const dash = fighter({ dash: { t: 0, a: Math.PI / 2, b: Math.PI / 2, dur: 0.34, 
 stepMovement(dash, { mx: 0, mz: 0 }, 1 / 60, arena);
 assert.ok(dash.x > -8 && dash.vx > 20, 'server applies dash movement independently of client frame rate');
 
-const coverApproach = fighter({ x: -6, y: 0, z: 0 });
+const coverApproach = fighter({ x: -5.4, y: 0, z: 0 });
 stepMovement(coverApproach, { mx: 1, mz: 0 }, 0.1, arena);
 assert.ok(coverApproach.x < -5.0,
   'server movement cannot tunnel through the central raised cover');
@@ -58,7 +58,7 @@ assert.ok(boundary.x <= 23.401,
 const wallArena = createArena({ walls: [
   { x: -6, z: -8, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 }
 ] });
-const wallApproach = fighter();
+const wallApproach = fighter({ x: -7.2, y: 0, z: -8 });
 stepMovement(wallApproach, { mx: 1, mz: 0 }, 0.1, wallArena);
 assert.ok(wallApproach.x < -6.7,
   'server movement respects temporary vertical walls');
