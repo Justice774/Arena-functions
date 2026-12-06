@@ -1,0 +1,69 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+class FakeWebSocket {
+  static OPEN = 1;
+  static CONNECTING = 0;
+  static CLOSED = 3;
+  static instances = [];
+  constructor(url) {
+    this.url = url; this.readyState = FakeWebSocket.CONNECTING; this.bufferedAmount = 0;
+    this.listeners = new Map(); this.sent = []; FakeWebSocket.instances.push(this);
+  }
+  addEventListener(name, fn) { const list = this.listeners.get(name) || []; list.push(fn); this.listeners.set(name, list); }
+  emit(name, value = {}) { for (const fn of this.listeners.get(name) || []) fn(value); }
+  open() { this.readyState = FakeWebSocket.OPEN; this.emit('open'); }
+  send(raw) { this.sent.push(JSON.parse(raw)); }
+  close() { this.readyState = FakeWebSocket.CLOSED; this.emit('close'); }
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  const html = fs.readFileSync(require.resolve('../public/index.html'), 'utf8');
+  const start = html.indexOf('function makePeerRooms(){');
+  const end = html.indexOf('\n(async()=>{', start);
+  assert.ok(start >= 0 && end > start, 'room adapter is present in the game page');
+  const source = html.slice(start, end);
+  const storage = new Map();
+  const messages = [];
+  const context = {
+    location: { protocol: 'https:', host: 'arena.test' },
+    window: {}, WebSocket: FakeWebSocket,
+    localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
+    setTimeout, clearTimeout, Date, Math, Promise, Map, Set, Error,
+    say: message => messages.push(message)
+  };
+  const makePeerRooms = vm.runInNewContext(source + '\nmakePeerRooms;', context);
+  const roomPromise = makePeerRooms().join('arena-abcde', 'client');
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  assert.equal(first.sent[0].type, 'join');
+  first.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
+    resumeToken: 'a'.repeat(64), peers: [], lastInputSeq: 4, inputCounters: { q: 2, e: 1, jump: 3 } }) });
+  const room = await roomPromise;
+  let status = [];
+  let recovered = null;
+  room.onStatus(value => status.push(value));
+  room.onReconnect(value => { recovered = value; });
+  first.close();
+  assert.equal(room.isConnected, false, 'closed transport is not reported as connected');
+  assert.deepEqual(status, ['reconnecting']);
+  assert.equal(await room.sendInput({ seq: 5 }), false, 'inputs are not queued while disconnected');
+  await wait(450);
+  assert.equal(FakeWebSocket.instances.length, 2, 'client opens a replacement socket automatically');
+  const second = FakeWebSocket.instances[1];
+  second.open();
+  assert.equal(second.sent[0].resumeToken, 'a'.repeat(64), 'reconnect presents the stored resume token');
+  second.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
+    resumed: true, resumeToken: 'b'.repeat(64), peers: [], lastInputSeq: 12, inputCounters: { q: 5, e: 2, jump: 8 } }) });
+  assert.equal(room.isConnected, true);
+  assert.equal(recovered.lastInputSeq, 12, 'server acknowledgement is passed back to game loop');
+  assert.equal(recovered.inputCounters.jump, 8, 'ability counters are restored');
+  assert.equal(storage.get('arena.resume.arena-abcde'), 'b'.repeat(64), 'rotated token replaces the consumed token');
+  assert.deepEqual(status, ['reconnecting', 'connected']);
+  room.leave();
+  assert.equal(room.isConnected, false);
+  console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, and does not queue stale inputs');
+})().catch(error => { console.error(error); process.exitCode = 1; });
