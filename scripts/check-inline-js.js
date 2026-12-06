@@ -62,9 +62,17 @@ sandbox.blocks=[];sandbox.walls=[];
 assert.equal(geometry.solidBlocksSegment({x:-20,y:0,z:-20},{x:20,y:0,z:20}),false,'clear long damage rays are rejected by the broad phase without sampling');
 sandbox.blocks=[{x0:-.5,x1:.5,z0:-.5,z1:.5,h:2}];
 assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:-.5},{x:1,y:0,z:2.5}),false,'broad-phase AABB overlap must not create false-positive damage blocking');
+const originalSolidAt=geometry.solidAt;let broadPhaseSamples=0;
+sandbox.solidAt=(...args)=>{broadPhaseSamples++;return originalSolidAt(...args);};
+sandbox.blocks=[];sandbox.walls=[];
+assert.equal(geometry.solidBlocksSegment({x:-20,y:0,z:-20},{x:20,y:0,z:20}),false);
+assert.equal(broadPhaseSamples,0,'clear rays must skip all narrow-phase samples');
+sandbox.solidAt=originalSolidAt;
+sandbox.blocks=[];
 
 
-const owner = {};
+
+sandbox.blocks=[];\nconst owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
 
 assert.equal(geometry.solidAt(0, 1, 0, owner), true, 'wall owner projectiles must be blocked');
