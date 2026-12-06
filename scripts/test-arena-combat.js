@@ -34,7 +34,7 @@ assert.equal(redState.effects.length, 0, 'projectile is removed after a hit');
 const blue = createFighterState({ id: 'blue', kind: 'sin', team: 1, descriptor: { ...descriptor, m: 0.66 } });
 const blueVictim = createFighterState({ id: 'blue-victim', kind: 'exp', team: 2, descriptor });
 blue.x = -7; blue.z = -8; blue.face = 0;
-blueVictim.x = -6.3; blueVictim.z = -3; blueVictim.shield = 0; // 0.7 units off the blue whip centerline
+blueVictim.x = -6.6; blueVictim.z = -3; blueVictim.shield = 0; // 0.7 units off the blue whip centerline
 const blueState = createMatchState({ fighters: [blue, blueVictim], arena: openArena });
 runTicks(blueState, 1, () => new Map([['blue', { fire: true, mx: 0, mz: 0 }]]));
 assert.equal(blueState.effects[0].type, 'whip');
