@@ -171,6 +171,9 @@ function serializeMatchState(state) {
     tick: state.tick,
     elapsed: state.elapsed,
     mode: state.mode,
+    coop: state.coop,
+    timeLimit: state.timeLimit,
+    goal: state.goal,
     finished: state.finished,
     winnerId: state.winnerId,
     winnerTeam: state.winnerTeam,
@@ -180,7 +183,10 @@ function serializeMatchState(state) {
       kind: f.kind, team: f.team, bot: f.bot,
       x: f.x, y: f.y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz,
       face: f.face, hp: f.hp, maxHp: f.maxHp, alive: f.alive,
-      dead: f.dead, shield: f.shield, kills: f.kills, deaths: f.deaths,
+      dead: f.dead, shield: f.shield, guard: f.guard, absorb: f.absorb,
+      boost: f.boost, keep: f.keep, held: f.held, squared: f.squared,
+      series: f.series, seriesT: f.seriesT, x_: f.x_, surge: f.surge, overheat: f.overheat,
+      gone: !!f.gone, kills: f.kills, deaths: f.deaths,
       cd: f.cd, cdq: f.cdq, cde: f.cde
     }))
   };
