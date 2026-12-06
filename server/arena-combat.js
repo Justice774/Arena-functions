@@ -23,6 +23,29 @@ function startBasicAttack(fighter, aim, state) {
   void aim;
   fighter.cd = fighter.d.rate * (fighter.boost > 0 ? 0.6 : 1);
 
+  if (fighter.kind === 'root2') {
+    const full = fighter.squared > 0;
+    if (full) fighter.squared--;
+    state.effects.push({
+      type: 'triangle', owner: fighter, x: fighter.x, y: fighter.y, z: fighter.z,
+      angle: fighter.face, distance: 0.8, full, hit: new Set()
+    });
+    return true;
+  }
+  if (fighter.kind === 'sq') {
+    if (fighter.seriesT <= 0) fighter.series = 0;
+    const n = fighter.series % 3 + 1;
+    fighter.series++;
+    fighter.seriesT = 2.5;
+    const point = aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)
+      ? clampAim(fighter, aim, 12, state) : { x: fighter.x, y: fighter.y, z: fighter.z };
+    state.effects.push({
+      type: 'zone', owner: fighter, x: point.x, y: point.y, z: point.z,
+      radius: [0.9, 1.4, 2.3][n - 1], delay: 0.55,
+      damage: [16, 24, 44][n - 1], tall: n * 1.5, square: true, t: 0
+    });
+    return true;
+  }
   if (fighter.kind === 'exp') {
     state.effects.push({
       type: 'sprout', owner: fighter, t: 0,
@@ -119,6 +142,56 @@ function startAbility(fighter, key, aim, state) {
     return true;
   }
   return false;
+}
+
+
+function clampAim(fighter, aim, maxDistance, state) {
+  const dx = aim.x - fighter.x, dz = aim.z - fighter.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const scale = Math.min(1, maxDistance / length);
+  const x = Math.max(-23.5, Math.min(23.5, fighter.x + dx * scale));
+  const z = Math.max(-23.5, Math.min(23.5, fighter.z + dz * scale));
+  return { x, z, y: state.arena.geometry.groundAt(x, z, 0.1, 20) };
+}
+
+function stepTriangle(effect, state, dt) {
+  const owner = effect.owner;
+  effect.distance += 17 * dt;
+  const nx = Math.sin(effect.angle), nz = Math.cos(effect.angle);
+  const px = effect.x + nx * effect.distance;
+  const pz = effect.z + nz * effect.distance;
+  if (state.arena.geometry.solidAt(px, effect.y + 1, pz, owner)) return true;
+  const tri = 2.2;
+  for (const target of state.fighters) {
+    if (!isEnemy(owner, target) || effect.hit.has(target) ||
+        Math.abs(target.y - effect.y) > 2.2) continue;
+    const dx = target.x - px, dz = target.z - pz;
+    const along = dx * nx + dz * nz;
+    const across = Math.abs(dx * nz - dz * nx);
+    const wide = effect.full ? Math.min(-along, tri * 2 + along) : -along;
+    if (along > 0.7 || along < -(effect.full ? tri * 2 : tri) - 0.5 ||
+        across > Math.max(0, wide) + 0.7) continue;
+    effect.hit.add(target);
+    const tip = across < 0.55;
+    const amount = (tip ? 28 * Math.SQRT2 : 28) * (effect.full ? 1.25 : 1);
+    applyDamage(target, amount, owner, damageOptions(state, owner));
+  }
+  return effect.distance > 11;
+}
+
+function stepZone(effect, state, dt) {
+  effect.t += dt;
+  if (effect.t < effect.delay) return false;
+  for (const target of state.fighters) {
+    if (!isEnemy(effect.owner, target) || Math.abs(target.y - effect.y) >= 2) continue;
+    const dx = target.x - effect.x, dz = target.z - effect.z;
+    const inside = effect.square
+      ? Math.abs(dx) < effect.radius + 0.4 && Math.abs(dz) < effect.radius + 0.4
+      : dx * dx + dz * dz < (effect.radius + 0.4) ** 2;
+    if (inside) applyDamage(target, effect.damage, effect.owner,
+      damageOptions(state, effect.owner));
+  }
+  return true;
 }
 
 function stepSprout(effect, state, dt) {
@@ -231,7 +304,9 @@ function stepCombatEffects(state, dt) {
   for (let i = state.effects.length - 1; i >= 0; i--) {
     const effect = state.effects[i];
     let done = false;
-    if (effect.type === 'sprout') done = stepSprout(effect, state, dt);
+    if (effect.type === 'triangle') done = stepTriangle(effect, state, dt);
+    else if (effect.type === 'zone') done = stepZone(effect, state, dt);
+    else if (effect.type === 'sprout') done = stepSprout(effect, state, dt);
     else if (effect.type === 'field') done = stepField(effect, state, dt);
     else if (effect.type === 'ring') done = stepRing(effect, state, dt);
     else if (effect.type === 'whip') {
