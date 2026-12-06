@@ -1610,8 +1610,7 @@ function sendInput(input=null){
       seq:net.seq,mx:round(inp.mx),mz:round(inp.mz),aiming:!!inp.aiming,
       fire:!!inp.fire,aim:{x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z)},
       q:net.count.q,e:net.count.e,jump:net.count.j
-    }).catch(()=>{});
-    if(inp.jump) net.pendingJump=false;
+    }).then(sent=>{if(sent&&inp.jump) net.pendingJump=false;}).catch(()=>{});
     return;
   }
   const now=performance.now();
