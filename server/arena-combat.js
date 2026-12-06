@@ -105,7 +105,10 @@ function reachableBeforeWall(fighter, aim, maxDistance, state) {
 function startAbility(fighter, key, aim, state) {
   if (!fighter || !state || !fighter.alive || fighter.leap || fighter.dash ||
       (key !== 'q' && key !== 'e')) return false;
-  if (!['root2','sq','exp','sin'].includes(fighter.kind)) return false;
+  if (!['root2','sq','exp','sin','inv','abs','tan'].includes(fighter.kind)) return false;
+  const wallPlacement = fighter.kind === 'inv' && key === 'e'
+    ? validateWallPlacement(fighter, state) : null;
+  if (fighter.kind === 'inv' && key === 'e' && !wallPlacement) return false;
   const cooldownKey = key === 'q' ? 'cdq' : 'cde';
   if (fighter[cooldownKey] > 0) return false;
   const abilityCooldown = fighter.d && fighter.d[key] && fighter.d[key][1];
@@ -150,6 +153,35 @@ function startAbility(fighter, key, aim, state) {
     fighter.surge = Gameplay.RED_SURGE_DURATION;
     fighter.overheat = Gameplay.RED_OVERHEAT_DURATION;
     fighter.keep = 4;
+    return true;
+  }
+  if (fighter.kind === 'inv' && key === 'q') {
+    const point = reach(fighter, aim, 11, state);
+    fighter.x = point.x; fighter.y = point.y; fighter.z = point.z; fighter.vy = 0;
+    return true;
+  }
+  if (fighter.kind === 'inv' && key === 'e') {
+    state.arena.walls.push({ ...wallPlacement, owner: fighter, t: 4 });
+    return true;
+  }
+  if (fighter.kind === 'abs' && key === 'q') {
+    fighter.absorb = 1.5;
+    return true;
+  }
+  if (fighter.kind === 'abs' && key === 'e') {
+    fighter.dash = {
+      t: 0, a: fighter.face + 0.7, b: fighter.face - 0.7,
+      dur: 0.34, speed: 26, dmg: 16, label: 'излом', hit: new Set()
+    };
+    return true;
+  }
+  if (fighter.kind === 'tan' && key === 'q') {
+    const once = new Set();
+    for (const spread of [-0.4, 0, 0.4]) addPillars(state, fighter, fighter.face + spread, 0.5, once);
+    return true;
+  }
+  if (fighter.kind === 'tan' && key === 'e') {
+    fighter.echo = 4;
     return true;
   }
   if (fighter.kind === 'sin' && key === 'q') {
@@ -213,12 +245,59 @@ function stepZone(effect, state, dt) {
     const inside = effect.square
       ? Math.abs(dx) < effect.radius + 0.4 && Math.abs(dz) < effect.radius + 0.4
       : dx * dx + dz * dz < (effect.radius + 0.4) ** 2;
-    if (inside) applyDamage(target, effect.damage, effect.owner,
-      damageOptions(state, effect.owner));
+    if (inside && !(effect.once && effect.once.has(target))) {
+      applyDamage(target, effect.damage, effect.owner, damageOptions(state, effect.owner));
+      if (effect.once) effect.once.add(target);
+    }
   }
   return true;
 }
 
+
+
+function validateWallPlacement(fighter, state) {
+  const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
+  const x = fighter.x + nx * 2.4, z = fighter.z + nz * 2.4;
+  const half = 3, baseY = fighter.y, h = fighter.y + 2.6;
+  for (let distance = -half; distance <= half + 1e-9; distance += 0.3) {
+    const px = x + nz * distance, pz = z - nx * distance;
+    if (Math.abs(px) > 23.4 || Math.abs(pz) > 23.4) return null;
+    for (const block of state.arena.blocks) {
+      if (block.h > baseY + 0.1 && px > block.x0 - 0.2 && px < block.x1 + 0.2 &&
+          pz > block.z0 - 0.2 && pz < block.z1 + 0.2) return null;
+    }
+    for (const wall of state.arena.walls) {
+      const dx = px - wall.x, dz = pz - wall.z;
+      const wallBase = Number.isFinite(wall.baseY) ? wall.baseY : Math.max(0, wall.h - 2.6);
+      if (h > wallBase && baseY < wall.h &&
+          Math.abs(dx * wall.nx + dz * wall.nz) < 0.35 &&
+          Math.abs(-dx * wall.nz + dz * wall.nx) < wall.half + 0.2) return null;
+    }
+  }
+  for (const other of state.fighters) {
+    if (other === fighter || !other.alive || h <= other.y || baseY >= other.y + 1.9) continue;
+    const dx = other.x - x, dz = other.z - z;
+    const normal = Math.abs(dx * nx + dz * nz);
+    const tangent = Math.abs(-dx * nz + dz * nx);
+    if (normal < 0.8 && tangent < half + 0.55) return null;
+  }
+  return { x, z, nx, nz, half, baseY, h };
+}
+
+function addPillars(state, owner, angle, delay, once) {
+  for (let i = 1; i <= 4; i++) {
+    const distance = i * 2.7;
+    const x = owner.x + Math.sin(angle) * distance;
+    const z = owner.z + Math.cos(angle) * distance;
+    if (Math.abs(x) > 24 || Math.abs(z) > 24) break;
+    state.effects.push({
+      type: 'zone', owner, x, z,
+      y: state.arena.geometry.groundAt(x, z, 0.1, 20),
+      radius: 1.3, delay: delay + i * 0.06, damage: 21,
+      tall: 5, square: false, once, t: 0
+    });
+  }
+}
 
 function reach(fighter, aim, maxDistance, state) {
   if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) {
@@ -364,6 +443,11 @@ function stepRing(effect, state, dt) {
 }
 
 function stepCombatEffects(state, dt) {
+  for (let i = state.arena.walls.length - 1; i >= 0; i--) {
+    const wall = state.arena.walls[i];
+    if (Number.isFinite(wall.t)) wall.t -= dt;
+    if (wall.t <= 0) state.arena.walls.splice(i, 1);
+  }
   for (let i = state.effects.length - 1; i >= 0; i--) {
     const effect = state.effects[i];
     let done = false;
