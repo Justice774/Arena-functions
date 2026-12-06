@@ -18,6 +18,7 @@ The server-authoritative WebSocket path has passed a localhost integration test 
 \`server/authoritative-room.js\` introduces a renderer-independent fixed-step room runtime:
 
 - 60 Hz simulation ticks by default, configurable from 10–120 Hz.
+- The browser sends an application-level latency probe every 2 seconds after `welcome`; the server immediately echoes its sequence ID. The client calculates RTT and smoothed RTT jitter from `performance.now()`, discards unmatched/late replies, and clears outstanding probes on disconnect/leave. The optional `?perf=1` overlay displays RTT, RTT jitter, and snapshot interpolation delay separately. RTT is a per-client transport round trip, not a guarantee of input-to-visible-action latency.
 - `scripts/test-remote-interpolation.js` checks shortest-path angle interpolation, jitter-driven buffer growth and recovery, bounded extrapolation, single/empty sample behavior, and early/late render times. `scripts/test-client-reconnect.js` also verifies that a disconnect clears the last snapshot before recovery.
 
 - 20 Hz snapshots by default, independently paced from simulation.
