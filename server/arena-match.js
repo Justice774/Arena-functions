@@ -61,7 +61,9 @@ function recordCombatEvent(state, type, fighter, aim, previous = {}) {
     seriesT: Number.isFinite(previous.seriesT) ? previous.seriesT : fighter.seriesT,
     x_: Number.isFinite(previous.x_) ? previous.x_ : fighter.x_
   });
-  if (state.events.length > 32) state.events.splice(0, state.events.length - 32);
+  // Keep a generous replay window so a temporarily stalled guest can catch up.
+  // Event sequence numbers remain monotonic; clients discard events they already played.
+  if (state.events.length > 512) state.events.splice(0, state.events.length - 512);
 }
 
 function readInput(inputs, id) {
