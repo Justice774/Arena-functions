@@ -85,3 +85,7 @@ This is the fixed-step simulation foundation used by the new server-authoritativ
 ## Multi-room capacity check
 
 `npm test` also runs `scripts/test-arena-multiroom-load.js`: ten independent authoritative rooms, ten human fighters per room, 60 Hz input per player, and 20 Hz snapshots. It verifies that all 100 simulated participants complete their own room ticks, that one room does not consume another room's simulation steps, and that each ten-player snapshot remains under the current 16 KiB budget. This is a deterministic in-process capacity regression test, not a claim about a particular hosting plan or public-internet latency.
+
+## Slow-client snapshot recovery
+
+Snapshot broadcasting is isolated in `server/snapshot-broadcast.js`. A socket whose outbound buffer exceeds 256 KiB skips replaceable snapshots instead of accumulating obsolete world states. When its queue drains, the next full snapshot restores the current world; per-client combat-event acknowledgements are still applied. `scripts/test-snapshot-broadcast.js` verifies that a slow consumer is skipped, healthy peers continue receiving updates, and the recovered socket receives the newest tick and state rather than a stale backlog. This tests the application-level backpressure policy with deterministic fake sockets; real network congestion still requires an end-to-end deployment test.
