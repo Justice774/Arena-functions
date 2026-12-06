@@ -48,9 +48,11 @@
     return false;
   }
 
-  function solidAt(x, y, z, owner, blocks = [], walls = []) {
+  // Ownership never grants projectile/attack passage through a 1/x wall.
+  // Keep the owner parameter for compatibility with existing simulation calls.
+  function solidAt(x, y, z, _owner, blocks = [], walls = []) {
     return blocks.some(block => x > block.x0 && x < block.x1 && z > block.z0 && z < block.z1 && y < block.h) ||
-      walls.some(wall => wall.owner !== owner && y < wall.h &&
+      walls.some(wall => y < wall.h &&
         Math.abs((x - wall.x) * wall.nx + (z - wall.z) * wall.nz) < 0.35 &&
         Math.abs(-(x - wall.x) * wall.nz + (z - wall.z) * wall.nx) < wall.half);
   }
