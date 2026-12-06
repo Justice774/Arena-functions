@@ -17,10 +17,11 @@ const slow = client(MAX_SNAPSHOT_BUFFERED_BYTES + 1);
 const healthy = client();
 const acknowledged = client(0, 4);
 const acknowledgedPeer = client(0, 4);
+const behindWindow = client(0, 2);
 const healthyPeer = client();
 const closed = client();
 closed.readyState = 3;
-const room = { clients: new Set([slow, healthy, healthyPeer, acknowledged, acknowledgedPeer, closed]) };
+const room = { clients: new Set([slow, healthy, healthyPeer, acknowledged, acknowledgedPeer, behindWindow, closed]) };
 
 const first = {
   type: 'server_state', roomId: 'arena-test', tick: 100, serverTime: 5000,
@@ -42,6 +43,8 @@ assert.equal(healthyPeer.sent.length, 1);
 assert.equal(closed.sent.length, 0, 'closed sockets are ignored');
 assert.equal(healthy.sent[0], healthyPeer.sent[0],
   'clients with the same event acknowledgement share one serialized snapshot');
+assert.equal(healthy.sent[0], behindWindow.sent[0],
+  'different acknowledgements before the retained event window share the same unfiltered snapshot');
 const healthyPayload = JSON.parse(healthy.sent[0]);
 const ackPayload = JSON.parse(acknowledged.sent[0]);
 assert.equal(first.state.events.length, 2,
@@ -70,3 +73,12 @@ assert.deepEqual(recovered.snapshot.state.events.map(e => e.seq), [5, 6],
   'recovery includes the still-unacknowledged event window');
 
 console.log('PASS: slow snapshot consumer is skipped under backpressure and fully resynchronizes from the newest authoritative snapshot');
+
+
+// With no combat events, acknowledgement values are irrelevant and all clients
+// must share a single serialization.
+const emptyA = client(0, 0), emptyB = client(0, 900);
+const emptySnapshot = { ...first, state: { ...first.state, events: [] } };
+broadcastSnapshot({ clients: new Set([emptyA, emptyB]) }, emptySnapshot);
+assert.equal(emptyA.sent[0], emptyB.sent[0],
+  'clients with different acknowledgements share an event-free snapshot');
