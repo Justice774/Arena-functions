@@ -13,6 +13,7 @@ const ROOT = path.join(__dirname, 'public');
 const rooms = new Map();
 const MAX_PLAYERS = MAX_ROOM_PLAYERS;
 const MAX_MESSAGE = 16 * 1024;
+const RECONNECT_GRACE_MS = Math.max(100, Math.min(60000, Number(process.env.ARENA_RECONNECT_GRACE_MS) || 20000));
 
 function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -93,21 +94,41 @@ function removeClient(ws) {
   ws.room = null;
   cancelPeerBroadcast(room);
   if (room.authoritative) {
-    room.game.removePlayer(ws.clientId);
-    if (room.clients.size === 0) {
+    const preserve = !ws.intentionalLeave && typeof ws.resumeToken === 'string';
+    if (preserve) {
+      const reservation = { clientId: ws.clientId, token: ws.resumeToken, expiresAt: Date.now() + RECONNECT_GRACE_MS, timer: null };
+      reservation.timer = setTimeout(() => {
+        if (room.resumeTokens.get(reservation.token) !== reservation) return;
+        room.resumeTokens.delete(reservation.token);
+        room.game.removePlayer(reservation.clientId);
+        if (room.clients.size === 0 && room.resumeTokens.size === 0) {
+          if (room.tickTimer) clearInterval(room.tickTimer);
+          room.tickTimer = null;
+          room.game.stop();
+          rooms.delete(room.id);
+        }
+      }, RECONNECT_GRACE_MS);
+      reservation.timer.unref();
+      room.resumeTokens.set(reservation.token, reservation);
+    } else {
+      room.game.removePlayer(ws.clientId);
+    }
+    if (room.host === ws) {
+      const nextClient = [...room.clients].find(client => client.readyState === WebSocket.OPEN);
+      const nextOwnerId = nextClient ? nextClient.clientId : null;
+      if (nextOwnerId) room.game.transferOwnership(ws.clientId, nextOwnerId);
+      room.host = nextClient || null;
+      for (const client of room.clients) {
+        client.presence = { ...(client.presence || {}), host: client === room.host };
+      }
+      if (nextOwnerId) for (const client of room.clients) send(client, { type: 'owner_changed', ownerId: nextOwnerId });
+    }
+    if (room.clients.size === 0 && room.resumeTokens.size === 0) {
       if (room.tickTimer) clearInterval(room.tickTimer);
       room.tickTimer = null;
       room.game.stop();
       rooms.delete(room.id);
       return;
-    }
-    if (room.host === ws) {
-      const nextOwnerId = room.game.ownerId;
-      room.host = [...room.clients].find(client => client.clientId === nextOwnerId) || null;
-      for (const client of room.clients) {
-        client.presence = { ...(client.presence || {}), host: client === room.host };
-      }
-      for (const client of room.clients) send(client, { type: 'owner_changed', ownerId: nextOwnerId });
     }
     broadcastPeers(room);
     return;
@@ -169,38 +190,57 @@ wss.on('connection', ws => {
         return send(ws, { type:'error', message:'Некорректный запрос комнаты' });
       }
       let room = rooms.get(msg.room);
-      if (msg.role === 'host') {
+      let resumed = false;
+      if (msg.resumeToken !== undefined) {
+        if (typeof msg.resumeToken !== 'string' || !/^[a-f0-9]{64}$/.test(msg.resumeToken) || !room || !room.authoritative) {
+          return send(ws, { type:'error', message:'Сеанс возврата недействителен или истёк' });
+        }
+        const reservation = room.resumeTokens.get(msg.resumeToken);
+        if (!reservation || reservation.expiresAt < Date.now()) {
+          return send(ws, { type:'error', message:'Время возврата в комнату истекло' });
+        }
+        clearTimeout(reservation.timer);
+        room.resumeTokens.delete(msg.resumeToken);
+        ws.clientId = reservation.clientId;
+        resumed = true;
+      } else if (msg.role === 'host') {
         if (room) return send(ws, { type:'error', message:'Комната с таким кодом уже существует' });
         const authoritative = msg.authoritative === true;
         room = {
-          id:msg.room, host:ws, clients:new Set(), broadcastTimer:null,
+          id:msg.room, host:ws, clients:new Set(), broadcastTimer:null, resumeTokens:new Map(),
           authoritative, game: authoritative ? new ArenaRoom({ id: msg.room, ownerId: ws.clientId }) : null,
           tickTimer:null
         };
         rooms.set(msg.room, room);
-      } else if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
+      } else if (!room || (!room.authoritative && (!room.host || room.host.readyState !== WebSocket.OPEN))) {
         return send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
       }
       if (room.authoritative !== (msg.authoritative === true)) {
         return send(ws, { type:'error', message:'Несовместимый режим комнаты' });
       }
-      if (room.authoritative && room.game.runtime) {
+      if (!resumed && room.authoritative && room.game.runtime) {
         return send(ws, { type:'error', message:'Матч уже начался. Дождись следующего.' });
       }
-      if (room.clients.size >= MAX_PLAYERS) {
+      if (!resumed && (room.clients.size >= MAX_PLAYERS ||
+          room.authoritative && room.game.players.size >= MAX_PLAYERS)) {
         if (msg.role === 'host') rooms.delete(msg.room);
         return send(ws, { type:'error', message:'В комнате уже максимум игроков (10)' });
       }
       ws.room = room;
       ws.lastEventAck = 0;
+      ws.intentionalLeave = false;
+      ws.resumeToken = crypto.randomBytes(32).toString('hex');
       room.clients.add(ws);
-      if (room.authoritative && !room.game.addPlayer(ws.clientId, ws.presence)) {
+      if (room.authoritative && !resumed && !room.game.addPlayer(ws.clientId, ws.presence)) {
         room.clients.delete(ws);
         ws.room = null;
         if (msg.role === 'host') rooms.delete(msg.room);
         return send(ws, { type:'error', message:'Не удалось добавить игрока в комнату' });
       }
-      send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room), authoritative:room.authoritative===true });
+      if (room.authoritative && !room.host && room.game.ownerId === ws.clientId) room.host = ws;
+      if (room.host === ws) ws.presence = { ...ws.presence, host: true };
+      send(ws, { type:'welcome', id:ws.clientId, resumeToken:ws.resumeToken, resumed,
+        peers:snapshot(room), authoritative:room.authoritative===true });
       broadcastPeers(room);
       return;
     }
@@ -239,6 +279,10 @@ wss.on('connection', ws => {
       const initial = room.game.snapshot(performance.now());
       broadcastSnapshot(room, initial);
     } else if (msg.type === 'leave') {
+      ws.intentionalLeave = true;
+      for (const [token, reservation] of room.resumeTokens || []) {
+        if (reservation.clientId === ws.clientId) { clearTimeout(reservation.timer); room.resumeTokens.delete(token); }
+      }
       removeClient(ws);
       try { ws.close(1000, 'Left room'); } catch {}
     }
