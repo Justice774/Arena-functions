@@ -43,6 +43,8 @@ function createMatchState(options = {}) {
     botInput: typeof options.botInput === 'function' ? options.botInput : null,
     finished: false
   };
+  state.recordDamage = (target, source, damage, killed) =>
+    recordDamageEvent(state, target, source, damage, killed);
   if (!state.botInput) {
     state.botInput = (fighter, roster, elapsed, dt) =>
       thinkBot(fighter, roster, botContext, difficulty, dt, state.random);
@@ -63,6 +65,17 @@ function recordCombatEvent(state, type, fighter, aim, previous = {}) {
   });
   // Keep a generous replay window so a temporarily stalled guest can catch up.
   // Event sequence numbers remain monotonic; clients discard events they already played.
+  if (state.events.length > 512) state.events.splice(0, state.events.length - 512);
+}
+
+function recordDamageEvent(state, target, source, damage, killed) {
+  state.events.push({
+    seq: ++state.eventSeq, type: 'h',
+    targetId: target.id,
+    sourceId: source && source.id || null,
+    damage: Math.max(1, Math.round(damage)),
+    killed: killed === true
+  });
   if (state.events.length > 512) state.events.splice(0, state.events.length - 512);
 }
 
@@ -128,7 +141,8 @@ function simulateMatchTick(state, inputs, dt, tick) {
         fighter.dash.hit.add(target);
         applyDamage(target, fighter.dash.dmg, fighter, {
           difficulty: state.difficulty,
-          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim)
+          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim),
+          onDamage: (victim, damage, killed, source) => state.recordDamage(victim, source, damage, killed)
         });
       }
     }
@@ -142,7 +156,8 @@ function simulateMatchTick(state, inputs, dt, tick) {
         if (distanceSq >= 16) continue;
         applyDamage(target, 25 * (1 - distanceSq / 16), fighter, {
           difficulty: state.difficulty,
-          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim)
+          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim),
+          onDamage: (victim, damage, killed, source) => state.recordDamage(victim, source, damage, killed)
         });
       }
     }
