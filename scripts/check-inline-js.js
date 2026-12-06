@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('public/index.html', 'utf8');
+const gameplay = require('../public/arena-gameplay.js');
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs))
   .map(([, , code]) => code);
@@ -50,3 +51,20 @@ assert.equal(geometry.solidAt(0, 5, 0, owner), false, 'projectiles above the wal
 
 console.log('PASS: syntax for ' + scripts.length + ' inline scripts');
 console.log('PASS: absolute 1/x wall ownership and vertical-span geometry');
+
+assert.equal(gameplay.sproutSpeed(0), 5);
+assert.equal(gameplay.sproutSpeed(1), 14);
+assert.equal(gameplay.sproutDamage(0), 5);
+assert.equal(gameplay.sproutDamage(20), 26);
+assert.equal(gameplay.fieldRadius(0.5), 0.9);
+assert.equal(gameplay.fieldRadius(3), 3);
+assert.deepEqual(gameplay.fieldTickTimes(), [0.8, 1.3, 1.8, 2.3, 2.8]);
+assert.equal(gameplay.sinWhipDamage(false), 13);
+assert.equal(gameplay.sinWhipDamage(true), 25);
+assert.equal(gameplay.angleWithinArc(0.1, 0), true);
+assert.equal(gameplay.angleWithinArc(1, 0), false);
+assert.equal(gameplay.angleWithinArc(-Math.PI + 0.1, Math.PI), true);
+assert.match(html, /if\(k==='exp'\) sprout\(f\)/);
+assert.match(html, /if\(k==='exp'\) growField\(f,aim\)/);
+assert.match(html, /f\.surge=GAMEPLAY\.RED_SURGE_DURATION/);
+console.log('PASS: red sprout, growth field, surge and blue precision tuning');
