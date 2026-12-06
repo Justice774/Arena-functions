@@ -175,7 +175,7 @@ wss.on('connection', ws => {
       // Only accept plain, bounded JSON presence objects.
       const patch = msg.presence;
       if (JSON.stringify(patch).length > 12000) return;
-      ws.presence = { ...ws.presence, ...patch };
+      ws.presence = { ...ws.presence, ...patch, host: ws === room.host };
       if (room.authoritative) room.game.updatePresence(ws.clientId, patch);
       schedulePeerBroadcast(room);
     } else if (msg.type === 'input') {
