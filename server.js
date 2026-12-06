@@ -22,10 +22,22 @@ function send(ws, data) {
 // Serialize once per tick and never queue obsolete snapshots for a slow client.
 const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
 function broadcastSnapshot(room, snapshot) {
-  const message = JSON.stringify({ type:'server_state', snapshot });
+  let sharedMessage = null;
+  const allEvents = snapshot && snapshot.state && Array.isArray(snapshot.state.events)
+    ? snapshot.state.events : [];
   for (const client of room.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     if (client.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
+    const ack = Number.isSafeInteger(client.lastEventAck) ? client.lastEventAck : 0;
+    const pendingEvents = allEvents.filter(event => event.seq > ack);
+    let message;
+    if (pendingEvents.length === allEvents.length) {
+      if (sharedMessage === null) sharedMessage = JSON.stringify({ type:'server_state', snapshot });
+      message = sharedMessage;
+    } else {
+      const clientSnapshot = { ...snapshot, state: { ...snapshot.state, events: pendingEvents } };
+      message = JSON.stringify({ type:'server_state', snapshot:clientSnapshot });
+    }
     client.send(message);
   }
 }
@@ -52,6 +64,10 @@ function routeInput(room, ws, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   if (JSON.stringify(input).length > 2048) return;
   if (room.authoritative) {
+    if (Number.isSafeInteger(input.eventAck) && input.eventAck >= (ws.lastEventAck || 0) &&
+        room.game.match && input.eventAck <= room.game.match.eventSeq) {
+      ws.lastEventAck = input.eventAck;
+    }
     room.game.submitInput(ws.clientId, input, performance.now());
     return;
   }
@@ -169,6 +185,7 @@ wss.on('connection', ws => {
         return send(ws, { type:'error', message:'В комнате уже максимум игроков (10)' });
       }
       ws.room = room;
+      ws.lastEventAck = 0;
       room.clients.add(ws);
       if (room.authoritative && !room.game.addPlayer(ws.clientId, ws.presence)) {
         room.clients.delete(ws);
@@ -198,6 +215,7 @@ wss.on('connection', ws => {
       if (ws !== room.host) return send(ws, { type:'error', message:'Только владелец комнаты может начать матч' });
       const matchId = room.game.startMatch(ws.clientId, msg.settings || {});
       if (!matchId) return send(ws, { type:'error', message:'Не удалось запустить матч' });
+      for (const client of room.clients) client.lastEventAck = 0;
       if (room.tickTimer) clearInterval(room.tickTimer);
       room.tickTimer = setInterval(() => {
         if (!rooms.has(room.id) || !room.game || !room.game.runtime) return;
