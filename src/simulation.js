@@ -413,17 +413,23 @@ class MatchRoom {
             projectile.hit.push(target.id);
             this.applyDamage({ attackerId: owner.id, targetId: target.id, amount: 13 });
             this.events.push({ tick: this.tick, type: 'spear_hit', projectileId: projectile.id, attackerId: owner.id, targetId: target.id });
-          } else if (owner) {
-            if (owner.lockId !== target.id && owner.keep <= 0) owner.x_ = 0;
-            owner.lockId = target.id;
-            owner.lockT = 0.65;
-            const rawDamage = 2 * Math.exp(0.28 * owner.x_);
-            this.applyDamage({
+          } else if (owner && projectile.type === 'heat') {
+            const sameTarget = owner.heatTargetId === target.id && this.elapsed <= owner.heatExpiresAt;
+            const stack = sameTarget ? Math.min(3, owner.heatStacks) : 0;
+            const rawDamage = [12, 16, 21, 27][stack] * (projectile.empowered ? 1.35 : 1);
+            const applied = this.applyDamage({
               attackerId: owner.id, targetId: target.id, amount: rawDamage,
-              origin: { x: projectile.x, y: projectile.y + 1, z: projectile.z }
+              origin: { x, y: projectile.y + 1, z }
             });
-            owner.x_ = Math.min(8, owner.x_ + 1);
-            this.events.push({ tick: this.tick, type: 'projectile_hit', projectileId: projectile.id, attackerId: owner.id, targetId: target.id, combo: owner.x_ });
+            if (applied) {
+              owner.heatTargetId = target.id;
+              owner.heatStacks = Math.min(3, stack + 1);
+              owner.heatExpiresAt = this.elapsed + 2.5;
+              if (projectile.empowered) owner.overdrive = Math.max(0, owner.overdrive - 1);
+            }
+            this.events.push({ tick: this.tick, type: 'heat_hit', projectileId: projectile.id,
+              attackerId: owner.id, targetId: target.id, stack: stack + 1,
+              empowered: !!projectile.empowered, applied });
             done = true; break;
           }
         }
@@ -509,10 +515,15 @@ class MatchRoom {
         });
       }
       if (fighter.kind === 'sin') this.attackSinWhip(fighter);
-      if (fighter.kind === 'exp') this.projectiles.push({
-        id: ++this.projectileSeq, type: 'heat', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
-        angle: fighter.face, distance: 0.6, maxDistance: 9, speed: 28, width: 1.05
-      });
+      if (fighter.kind === 'exp') {
+        const empowered = fighter.overdrive > 0;
+        this.projectiles.push({
+          id: ++this.projectileSeq, type: 'heat', owner: fighter.id,
+          x: fighter.x, y: fighter.y, z: fighter.z, angle: fighter.face,
+          distance: 0.6, totalDistance: 0.6, maxDistance: 12, speed: 18,
+          width: 0.62, empowered
+        });
+      }
       return;
     }
     if (action.type === 'skillQ') {
@@ -635,10 +646,10 @@ class MatchRoom {
         if (fighter[key] < 1e-9) fighter[key] = 0;
       }
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
+      else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       if (fighter.heatStacks > 0 && this.elapsed > fighter.heatExpiresAt) {
         fighter.heatStacks = 0; fighter.heatTargetId = null;
       }
-      else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       fighter.lockT = Math.max(0, fighter.lockT - dt);
       fighter.seriesT = Math.max(0, fighter.seriesT - dt);
       fighter.held = Math.max(0, fighter.held - dt);
@@ -772,7 +783,7 @@ class MatchRoom {
       rings: this.rings.map(ring => ({ id: ring.id, owner: ring.owner, x: ring.x, y: ring.y, z: ring.z, t: ring.t, hit: ring.hit.slice() })),
       zones: this.zones.map(zone => ({ id: zone.id, owner: zone.owner, x: zone.x, y: zone.y, z: zone.z, r: zone.r, rot: zone.rot, square: zone.square, delay: zone.delay, t: zone.t, damage: zone.damage, label: zone.label, tall: zone.tall, once: zone.once ? [...zone.once] : null })),
       triangles: this.triangles.map(triangle => ({ id: triangle.id, owner: triangle.owner, x: triangle.x, y: triangle.y, z: triangle.z, angle: triangle.angle, distance: triangle.distance, full: triangle.full })),
-      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, totalDistance: projectile.totalDistance ?? projectile.distance, maxDistance: projectile.maxDistance, bounce: projectile.bounce ?? 0 })),
+      projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, totalDistance: projectile.totalDistance ?? projectile.distance, maxDistance: projectile.maxDistance, bounce: projectile.bounce ?? 0, empowered: !!projectile.empowered })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
       fighters: [...this.fighters.values()].map(f => ({
         id: f.id, name: f.name, kind: f.kind, bot: f.bot,
@@ -783,6 +794,7 @@ class MatchRoom {
         respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
         series: f.series, seriesT: f.seriesT, held: f.held,
+        heatStacks: f.heatStacks, overdrive: f.overdrive,
         heatStacks: f.heatStacks, overdrive: f.overdrive,
         cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
       })),
