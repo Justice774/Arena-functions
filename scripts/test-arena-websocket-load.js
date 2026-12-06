@@ -120,7 +120,7 @@ function percentile(values, p) {
           ws, roomId, id: welcome.id, seq: 0, serverTime: 0,
           snapshots: 0, lastTick: -1, maxTickGap: 0,
           lastSnapshotAt: null, snapshotGaps: [], bytesReceived: 0,
-          maxBufferedBytes: 0, maxAck: -1
+          maxClientInputBufferedBytes: 0, maxAck: -1
         };
         ws.on('message', raw => {
           let message;
@@ -137,7 +137,7 @@ function percentile(values, p) {
           client.lastTick = snap.tick;
           const player = snap.players && snap.players.find(p => p.id === client.id);
           if (player) client.maxAck = Math.max(client.maxAck, player.lastInputSeq);
-          client.maxBufferedBytes = Math.max(client.maxBufferedBytes, ws.bufferedAmount);
+          client.maxClientInputBufferedBytes = Math.max(client.maxClientInputBufferedBytes, ws.bufferedAmount);
         });
         roomClients.push(client);
         clients.push(client);
@@ -188,7 +188,7 @@ function percentile(values, p) {
     const inputAcks = clients.map(c => c.maxAck);
     const snapshotGaps = clients.flatMap(c => c.snapshotGaps);
     const totalBytes = clients.reduce((sum, c) => sum + c.bytesReceived, 0);
-    const maxBufferedBytes = Math.max(...clients.map(c => c.maxBufferedBytes));
+    const maxClientInputBufferedBytes = Math.max(...clients.map(c => c.maxClientInputBufferedBytes));
     const minSnapshots = Math.min(...snapshotCounts);
     const minAck = Math.min(...inputAcks);
     const totalSnapshots = snapshotCounts.reduce((sum, n) => sum + n, 0);
@@ -207,14 +207,14 @@ function percentile(values, p) {
       aggregateMiBPerSecond: Number(mbPerSecond.toFixed(2)),
       p95SnapshotGapMs: Number(p95SnapshotGapMs.toFixed(2)),
       maxSnapshotGapMs: Number(maxSnapshotGapMs.toFixed(2)),
-      maxBufferedBytes: maxBufferedBytes
+      maxClientInputBufferedBytes: maxClientInputBufferedBytes
     }));
 
     assert.ok(minSnapshots >= 20,
       'every client should receive regular authoritative snapshots under multi-room load');
     assert.ok(minAck >= 20,
       'every client input should be accepted and acknowledged by the authoritative server');
-    assert.ok(maxBufferedBytes < 256 * 1024,
+    assert.ok(maxClientInputBufferedBytes < 256 * 1024,
       'healthy localhost clients should not accumulate a large WebSocket send backlog');
     assert.ok(totalSnapshots >= clients.length * 20,
       'aggregate snapshot delivery should remain active across all rooms');
