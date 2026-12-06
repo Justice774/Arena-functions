@@ -212,6 +212,7 @@ function serializeMatchState(state) {
       id: f.id, clientId: f.clientId || null, name: f.name || f.id,
       kind: f.kind, team: f.team, bot: f.bot,
       x: f.x, y: f.y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz,
+      specialMove: !!(f.leap || f.dash),
       face: f.face, hp: f.hp, maxHp: f.maxHp, alive: f.alive,
       dead: f.dead, shield: f.shield, guard: f.guard, absorb: f.absorb,
       boost: f.boost, keep: f.keep, held: f.held, squared: f.squared,
