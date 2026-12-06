@@ -154,7 +154,7 @@ const enemyStart=gameScript.indexOf('const foe=');
 const enemyEnd=gameScript.indexOf('const teamKills=',enemyStart);
 if(enemyStart<0||enemyEnd<=enemyStart) throw new Error('Could not isolate enemy-list helpers');
 const enemySandbox={fighters:[]};
-vm.runInNewContext(gameScript.slice(enemyStart,enemyEnd)+'\\nglobalThis.__enemyHelpers={enemies};',enemySandbox,{filename:'public/index.html:enemy-cache'});
+vm.runInNewContext(gameScript.slice(enemyStart,enemyEnd)+'\nglobalThis.__enemyHelpers={enemies};',enemySandbox,{filename:'public/index.html:enemy-cache'});
 const red={team:1},blue={team:2},ally={team:1},dead={team:2,alive:false};
 enemySandbox.fighters=[red,blue,ally,dead];
 const firstEnemyList=enemySandbox.__enemyHelpers.enemies(red);
