@@ -297,7 +297,7 @@ class MatchRoom {
       if (ring.t > 0) {
         const radius = ring.t * 11;
         for (const target of this.fighters.values()) {
-          if (target.id === ring.owner || !target.alive || ring.hit.includes(target.id)) continue;
+          if (ring.hit.length > 0 || target.id === ring.owner || !target.alive || ring.hit.includes(target.id)) continue;
           const distance = Math.hypot(target.x - ring.x, target.z - ring.z);
           const dy = target.y + 0.4 - ring.y;
           const dx = target.x - ring.x, dz = target.z - ring.z;
