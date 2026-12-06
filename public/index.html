@@ -286,8 +286,8 @@ function floatText(x,y,z,s,color){
 function hurt(t,amount,from,note){
   if(!t.alive||t.shield>0||(net&&net.role==='client')) return false;
   if(from&&!foe(from,t)) return false;
-  // Central damage gate: every hostile damaging effect must pass through the
-  // same finite 1/x barrier check, regardless of its visual/effect type.
+  // Central damage gate: every damaging effect must pass through the same
+  // finite 1/x barrier check, including effects launched by the wall owner.
   if(from&&walls.length&&(!window.ArenaGeometry||window.ArenaGeometry.segmentBlockedByAnyBarrier(
     {x:from.x,y:from.y+1,z:from.z},{x:t.x,y:t.y+1,z:t.z},walls,from))) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
