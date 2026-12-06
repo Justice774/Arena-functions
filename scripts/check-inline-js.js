@@ -58,6 +58,11 @@ victim.hp=100;
 assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),false,'central damage handler rejects hits through the 1/x wall');
 assert.equal(victim.hp,100,'wall-blocked hits do not change health');
 assert.equal(geometry.solidBlocksSegment({x:NaN,y:0,z:0},{x:2,y:0,z:0}),true,'invalid damage origins fail closed');
+sandbox.blocks=[];sandbox.walls=[];
+assert.equal(geometry.solidBlocksSegment({x:-20,y:0,z:-20},{x:20,y:0,z:20}),false,'clear long damage rays are rejected by the broad phase without sampling');
+sandbox.blocks=[{x0:-.5,x1:.5,z0:-.5,z1:.5,h:2}];
+assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:-.5},{x:1,y:0,z:2.5}),false,'broad-phase AABB overlap must not create false-positive damage blocking');
+
 
 const owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
