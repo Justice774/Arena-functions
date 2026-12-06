@@ -103,14 +103,12 @@ async function connect(port) {
     assert.equal(g.authoritative, true);
 
     // Exercise the real WebSocket room boundary at its advertised 10-player capacity.
-    const extras = [];
     for (let i = 0; i < 8; i++) {
       const ws = await connect(port); sockets.push(ws);
       const welcome = waitFor(ws, m => m.type === 'welcome');
       send(ws, { type: 'join', room, role: 'client', authoritative: true });
       const joined = await welcome;
       assert.equal(joined.authoritative, true);
-      extras.push({ ws, id: joined.id });
     }
     const overflow = await connect(port); sockets.push(overflow);
     const fullRoomError = waitFor(overflow, m => m.type === 'error');
@@ -123,7 +121,7 @@ async function connect(port) {
 
     const firstSnapshot = waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId);
-    send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 1, bots: [] } });
+    send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 2, bots: [] } });
     const first = await firstSnapshot;
     const matchId = first.snapshot.state.matchId;
     assert.equal(first.snapshot.state.fighters.length, 10,
