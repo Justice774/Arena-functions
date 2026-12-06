@@ -14,9 +14,13 @@ function tickActiveRooms(rooms, nowMs, onSnapshot) {
     const result = room.game.advance(nowMs);
     advancedRooms++;
     totalSteps += result.steps;
-    if (result.snapshot) {
+    // A match can finish on a simulation tick between 20 Hz snapshot
+    // boundaries. Publish one terminal snapshot before skipping it next frame.
+    const snapshot = result.snapshot ||
+      (room.game.match && room.game.match.finished ? room.game.snapshot(nowMs) : null);
+    if (snapshot) {
       snapshots++;
-      if (typeof onSnapshot === 'function') onSnapshot(room, result.snapshot);
+      if (typeof onSnapshot === 'function') onSnapshot(room, snapshot);
     }
   }
   return { activeRooms, advancedRooms, totalSteps, snapshots };
