@@ -20,9 +20,7 @@ function startBasicAttack(fighter, aim, state) {
   if (fighter.kind === 'exp' && (fighter.surge > 0 || fighter.overheat > 0)) return false;
 
   if (fighter.kind !== 'exp' && fighter.kind !== 'sin') return false;
-  if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) {
-    fighter.face = Math.atan2(aim.x - fighter.x, aim.z - fighter.z);
-  }
+  void aim;
   fighter.cd = fighter.d.rate * (fighter.boost > 0 ? 0.6 : 1);
 
   if (fighter.kind === 'exp') {
@@ -54,6 +52,7 @@ function startBasicAttack(fighter, aim, state) {
   state.effects.push({
     type: 'whip', owner: fighter, t: 0,
     duration: Gameplay.SIN_WHIP_WINDUP,
+    originY: fighter.y,
     crest: Gameplay.isSinCrest(state.elapsed),
     points, hit: false
   });
@@ -93,7 +92,7 @@ function stepWhip(effect, state) {
     let first = null, along = Infinity;
     for (const target of state.fighters) {
       if (!isEnemy(owner, target) || target.shield > 0 ||
-          Math.abs(target.y - owner.y) > 2.2) continue;
+          Math.abs(target.y - effect.originY) > 2.2) continue;
       let closestSq = Infinity, targetAlong = Infinity;
       for (let i = 0; i < effect.points.length; i++) {
         const point = effect.points[i];
