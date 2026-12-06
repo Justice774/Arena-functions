@@ -106,7 +106,7 @@ function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.rand
   const geometry = context.arena.geometry;
   ai.targetScan -= dt;
   let target = ai.targetId ? fighters.find(other => other.id === ai.targetId) : null;
-  if (ai.targetScan <= 0 || !target || !target.alive || target.team === fighter.team) {
+  if (ai.targetScan <= 0 || (ai.targetId && (!target || !target.alive || target.team === fighter.team))) {
     target = null;
     let best = Infinity;
     for (const other of fighters) {
