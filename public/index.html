@@ -1540,6 +1540,7 @@ function serverStep(dt){
   const snapshot=net.room.latestState();
   if(!snapshot||!snapshot.state) return;
   const g=snapshot.state;
+  const sampleTime=performance.now();
   const selfId=net.room.peers().find(p=>p.sameTab)?.peer;
   const newSnapshot=snapshot.tick!==net.lastSnapshotTick;
   if(newSnapshot) net.lastSnapshotTick=snapshot.tick;
@@ -1585,15 +1586,32 @@ function serverStep(dt){
       seriesT:num(v.seriesT),x_:num(v.x_),surge:num(v.surge),overheat:num(v.overheat),
       gone:!!v.gone,leap:null,dash:null
     });
+    if(newSnapshot&&f!==player){
+      if(!Array.isArray(f.netSamples)) f.netSamples=[];
+      f.netSamples.push({time:sampleTime,x,y,z,face});
+      if(f.netSamples.length>6) f.netSamples.shift();
+    }
     f.mesh.g.visible=!!v.alive;
     if(f.tag) f.tag.style.display=v.gone?'none':'';
   }
   replayServerEvents(g.events||[]);
-  const k=Math.min(1,Math.max(0,dt)*14);
+  const renderTime=sampleTime-100;
   for(const f of fighters){
     if(f.tx===undefined) continue;
-    if(f!==player){f.x+=(f.tx-f.x)*k;f.y+=(f.ty-f.y)*k;f.z+=(f.tz-f.z)*k;}
-    if(f!==player||!localControls?.aiming){const d=f.tface-f.face;f.face+=Math.atan2(Math.sin(d),Math.cos(d))*k;}
+    if(f!==player){
+      const samples=f.netSamples||[];
+      if(samples.length){
+        let a=samples[0],b=samples[samples.length-1];
+        for(let i=1;i<samples.length;i++) if(samples[i].time>=renderTime){a=samples[i-1];b=samples[i];break;}
+        const span=b.time-a.time;
+        const t=span>0?clamp((renderTime-a.time)/span,0,1):1;
+        f.x=a.x+(b.x-a.x)*t;f.y=a.y+(b.y-a.y)*t;f.z=a.z+(b.z-a.z)*t;
+        const da=Math.atan2(Math.sin(b.face-a.face),Math.cos(b.face-a.face));
+        f.face=a.face+da*t;
+      }
+    }else if(!localControls?.aiming){
+      const d=f.tface-f.face;f.face+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,Math.max(0,dt)*14);
+    }
   }
   if(g.finished&&state==='play'){
     const w=g.winnerId?fighters.find(f=>f.serverId===g.winnerId)||null:
