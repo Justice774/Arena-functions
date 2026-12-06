@@ -316,3 +316,36 @@ serverSandbox.__scheduler.schedulePeerBroadcast(room);
 serverSandbox.__scheduler.cancelPeerBroadcast(room);
 assert.equal(pendingTimers.size,0,'room removal cancels a pending broadcast');
 console.log('PASS: server coalesces room presence snapshots and cancels pending broadcasts safely');
+
+
+// Dedicated directional channels keep high-frequency input/state out of
+// room-wide presence snapshots. The server validates who may send each type.
+assert.ok(html.includes("type:'input',input"),'guest input uses a dedicated channel');
+assert.ok(html.includes("type:'state',state"),'host snapshots use a dedicated channel');
+assert.ok(html.includes('inputFrom(id){return peerInputs.get(id)||null;}'),'host reads latest input by peer id');
+assert.ok(html.includes('latestState(){return latestState;}'),'guest reads latest host snapshot');
+assert.ok(html.includes('net.room.sendState(g).catch(()=>{})'),'host sends state through dedicated channel');
+assert.ok(html.includes('net.room.sendInput({m:net.matchId'),'guest sends controls through dedicated channel');
+assert.ok(!html.includes('host.presence.g')&&!html.includes('presence.inp'),'high-frequency traffic is no longer embedded in presence');
+const routeStart=serverScript.indexOf('function routeInput(');
+const routeEnd=serverScript.indexOf('function removeClient(',routeStart);
+if(routeStart<0||routeEnd<=routeStart) throw new Error('Could not isolate directional routing');
+const routed=[];
+const hostSocket={clientId:'host'},guestA={clientId:'a'},guestB={clientId:'b'};
+const routeRoom={host:hostSocket,clients:new Set([hostSocket,guestA,guestB])};
+const routeSandbox={send:(ws,data)=>routed.push({ws,data})};
+vm.runInNewContext(serverScript.slice(routeStart,routeEnd)+'\nglobalThis.__routes={routeInput,routeState};',routeSandbox,{filename:'server.js:directional-routing'});
+routeSandbox.__routes.routeInput(routeRoom,guestA,{mx:1});
+assert.equal(routed.length,1,'guest input produces one routed message');
+assert.strictEqual(routed[0].ws,hostSocket,'guest input is sent only to host');
+assert.equal(routed[0].data.id,'a','input includes the sender identity');
+routeSandbox.__routes.routeInput(routeRoom,hostSocket,{mx:1});
+routeSandbox.__routes.routeInput(routeRoom,guestA,{payload:'x'.repeat(2100)});
+assert.equal(routed.length,1,'host input and oversized input are rejected');
+routeSandbox.__routes.routeState(routeRoom,hostSocket,{id:'match',f:[]});
+assert.equal(routed.length,3,'host state is sent to guests');
+assert.ok(routed.slice(1).every(x=>x.ws!==hostSocket),'host snapshots are not echoed');
+routeSandbox.__routes.routeState(routeRoom,guestA,{id:'forged'});
+routeSandbox.__routes.routeState(routeRoom,hostSocket,{payload:'x'.repeat(12100)});
+assert.equal(routed.length,3,'guest-forged and oversized states are rejected');
+console.log('PASS: multiplayer input is routed only to host and host snapshots only to guests');
