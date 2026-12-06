@@ -1258,21 +1258,23 @@ function makePeerRooms(){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], peerView=null, peerIndex=new Map(), peerInputs=new Map(), latestState=null, closed=false, joined=false;
+      let selfId=null, ownPresence={}, peerList=[], peerView=null, peerIndex=new Map(), peerInputs=new Map(), latestState=null, closed=false, joined=false, serverMode=false, selfIsOwner=role==='host';
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(new Error('Сервер не отвечает')),12000);
         waiters.push({resolve,reject,timer});
       });
-      ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role})));
+      ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true})));
       ws.addEventListener('message',ev=>{
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
-          selfId=msg.id;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;settle(true);
+          selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;settle(true);
         }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
         else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
         else if(msg.type==='state'){latestState=msg.state;}
+        else if(msg.type==='server_state'){latestState=msg.snapshot;}
+        else if(msg.type==='owner_changed'){selfIsOwner=msg.ownerId===selfId;}
         else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
         else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
       });
@@ -1292,9 +1294,16 @@ function makePeerRooms(){
         peer(id){return peerIndex.get(id)||null;},
         inputFrom(id){return peerInputs.get(id)||null;},
         latestState(){return latestState;},
+        serverMode,
+        isOwner(){return selfIsOwner;},
+        startMatch(settings){
+          if(!serverMode||!selfIsOwner||closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Недоступен запуск матча'));
+          ws.send(JSON.stringify({type:'start_match',settings}));return Promise.resolve();
+        },
         sendInput(input){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
-          ws.send(JSON.stringify({type:'input',input}));return Promise.resolve();
+          const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0}:input;
+          ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve();
         },
         sendState(state){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
@@ -1329,7 +1338,7 @@ function makePeerRooms(){
 })();
 
 const others=()=>net.room.peers().filter(p=>!p.sameTab&&p.kind!=='agent');
-const hostPeer=()=>others().find(p=>p.presence.host===true);
+const hostPeer=()=>net.isOwner?net.room.peers().find(p=>p.sameTab):others().find(p=>p.presence.host===true);
 const send=patch=>{net.room.presence(patch).catch(()=>{});};
 
 async function enterTeam(role,code){
@@ -1338,11 +1347,11 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
   send({nick:myNick(),kind:chosen,host:role==='host'});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
-  $('coopLabel').hidden=$('settings').hidden=role!=='host';
-  say(role==='host'?'Отправь другу ссылку на игру и этот код. Не закрывай вкладку: матч рассчитывается у тебя.':'Выбери бойца и жди, пока хост начнёт бой.');
+  $('coopLabel').hidden=$('settings').hidden=!net.isOwner;
+  say(net.isOwner?'Отправь другу ссылку и код. Матч будет рассчитываться на сервере.':'Выбери бойца и жди запуска матча.');
   net.timer=setInterval(lobbyTick,200);
 }
 function leaveTeam(message){
@@ -1357,7 +1366,8 @@ function lobbyTick(){
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
   send({nick:myNick(),kind:chosen});
-  if(net.role!=='client') return;
+  if(net.serverMode&&latest){serverStep(0);if(net.isOwner){$('coopLabel').hidden=$('settings').hidden=false;return;}}
+  if(net.isOwner) return;
   const now=performance.now(),host=hostPeer(),latest=net.room.latestState();
   if(host){net.hostSeen=now;net.found=true;if(latest)readHost(latest);}
   else if(now-net.hostSeen>(net.found?4000:7000)){
