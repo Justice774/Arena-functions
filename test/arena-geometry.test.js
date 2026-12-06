@@ -32,7 +32,7 @@ test('respects the wall bottom and top heights', () => {
   assert.equal(segmentBlockedByBarrier({x:-2,y:3,z:0},{x:2,y:3,z:0},wall), false);
   assert.equal(segmentBlockedByBarrier({x:-2,y:2,z:0},{x:2,y:2,z:0},{...wall,baseY:1.5,topY:2.5}), true);
 });
-test('blocks attacks through every barrier, including the wall owner's own attacks', () => {
+test('blocks attacks through every barrier, including attacks created by the wall owner', () => {
   const own = {...wall, owner:'attacker'};
   const hostile = {...wall, x:1, owner:'enemy'};
   const origin = {x:-2,y:1,z:0}, target = {x:2,y:1,z:0};
