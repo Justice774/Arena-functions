@@ -149,6 +149,24 @@ console.log('PASS: red sprout, growth field, surge and blue precision tuning');
 
 console.log('PASS: respawn safety, teleport landing validation and leap landing recovery');
 
+// Hot-path enemy queries reuse stable per-owner arrays instead of allocating Array.filter results.
+const enemyStart=gameScript.indexOf('const foe=');
+const enemyEnd=gameScript.indexOf('const teamKills=',enemyStart);
+if(enemyStart<0||enemyEnd<=enemyStart) throw new Error('Could not isolate enemy-list helpers');
+const enemySandbox={fighters:[]};
+vm.runInNewContext(gameScript.slice(enemyStart,enemyEnd)+'\\nglobalThis.__enemyHelpers={enemies};',enemySandbox,{filename:'public/index.html:enemy-cache'});
+const red={team:1},blue={team:2},ally={team:1},dead={team:2,alive:false};
+enemySandbox.fighters=[red,blue,ally,dead];
+const firstEnemyList=enemySandbox.__enemyHelpers.enemies(red);
+assert.deepEqual(Array.from(firstEnemyList),[blue],'enemy cache excludes allies and dead fighters');
+assert.strictEqual(enemySandbox.__enemyHelpers.enemies(red),firstEnemyList,'enemy cache reuses the same owner array');
+blue.alive=false;dead.alive=true;
+assert.deepEqual(Array.from(enemySandbox.__enemyHelpers.enemies(red)),[dead],'reused enemy cache refreshes alive state');
+assert.notStrictEqual(enemySandbox.__enemyHelpers.enemies(blue),firstEnemyList,'different owners do not share a mutable enemy list');
+assert.match(gameScript,/f\\.hpBar=f\\.tag\\.querySelector\\('i'\\)/,'fighter HP bar DOM node is cached on creation');
+assert.match(gameScript,/const bar=f\\.hpBar;/,'render loop uses cached HP bar instead of querying the DOM every frame');
+console.log('PASS: hot-path enemy lists and fighter HUD references are reused safely');
+
 assert.match(gameScript,/const raw=Math\.hypot\(o\.x-f\.x,o\.z-f\.z\)\+o\.hp\*\.03;[\s\S]*?if\(raw>=best\) continue;[\s\S]*?const score=raw\+\(sees\(f,o\)\?0:8\)/,'bot target selection skips line-of-sight checks for candidates that cannot win');
 console.log('PASS: bot target selection avoids provably unnecessary line-of-sight checks');
 
