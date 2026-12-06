@@ -192,6 +192,10 @@ wss.on('connection', ws => {
         const result = room.game.advance(performance.now());
         if (result.snapshot) {
           for (const client of room.clients) send(client, { type:'server_state', snapshot:result.snapshot });
+          if (result.snapshot.state && result.snapshot.state.finished) {
+            clearInterval(room.tickTimer);
+            room.tickTimer = null;
+          }
         }
       }, 8);
       room.tickTimer.unref();
