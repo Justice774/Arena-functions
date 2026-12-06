@@ -103,12 +103,14 @@ async function connect(port) {
     assert.equal(g.authoritative, true);
 
     // Exercise the real WebSocket room boundary at its advertised 10-player capacity.
+    const extras = [];
     for (let i = 0; i < 8; i++) {
       const ws = await connect(port); sockets.push(ws);
       const welcome = waitFor(ws, m => m.type === 'welcome');
       send(ws, { type: 'join', room, role: 'client', authoritative: true });
       const joined = await welcome;
       assert.equal(joined.authoritative, true);
+      extras.push({ ws, id: joined.id });
     }
     const overflow = await connect(port); sockets.push(overflow);
     const fullRoomError = waitFor(overflow, m => m.type === 'error');
@@ -131,6 +133,10 @@ async function connect(port) {
 
     const guestFighter = first.snapshot.state.fighters.find(f => f.clientId === g.id);
     assert.ok(guestFighter, 'snapshot maps a player connection to its server fighter');
+    send(host, { type: 'input', input: { seq: 1, mx: 0.2, mz: 0, q: 0, e: 0, jump: 0 } });
+    for (let i = 0; i < extras.length; i++) {
+      send(extras[i].ws, { type: 'input', input: { seq: 1, mx: 0.2, mz: 0, q: 0, e: 0, jump: 0 } });
+    }
     send(guest, { type: 'input', input: {
       seq: 1, eventAck: 0, mx: 0, mz: 0, aiming: true, fire: true,
       aim: { x: guestFighter.x + 10, y: guestFighter.y, z: guestFighter.z },
@@ -139,7 +145,8 @@ async function connect(port) {
     const inputApplied = await waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
       m.snapshot.tick > first.snapshot.tick &&
-      m.snapshot.state.events.some(event => event.fighterId === g.id));
+      m.snapshot.state.events.some(event => event.fighterId === g.id) &&
+      m.snapshot.players.every(player => player.lastInputSeq === 1));
     const updatedGuest = inputApplied.snapshot.state.fighters.find(f => f.clientId === g.id);
     assert.ok(Math.abs(Math.atan2(Math.sin(updatedGuest.face - Math.PI / 2),
       Math.cos(updatedGuest.face - Math.PI / 2))) < 0.1,
