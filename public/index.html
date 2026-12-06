@@ -541,7 +541,7 @@ function pillars(f,a,delay,once){
 }
 
 function attack(f,aim){
-  if(f.cd>0||!f.alive||f.leap||f.dash) return;
+  if(f.cd>0||!f.alive||f.leap||f.dash||(f.kind==='exp'&&(f.surge>0||f.overheat>0))) return;
   netAction('a',f,aim);
   f.cd=f.d.rate*(f.boost>0?.6:1);
   const k=f.kind;
@@ -550,10 +550,7 @@ function attack(f,aim){
   if(k==='inv') pull(f);
   if(k==='abs') for(const side of [-1,1]) spear(f,f.face+side*SPREAD); // сразу два, буквой V
   if(k==='sq') squares(f,aim);
-  if(k==='exp'){
-    if(f.surge>0||f.overheat>0) return;
-    sprout(f);
-  }
+  if(k==='exp') sprout(f);
   if(k==='tan'){
     pillars(f,f.face,.33);
     if(f.echo>0) pillars(f,f.face,1.05); // тот же залп через период
@@ -963,6 +960,77 @@ function updateEffects(dt){
       if(done) for(const t of enemies(e.owner)) if(Math.abs(t.y-e.y)<2&&Math.hypot(t.x-e.x,t.z-e.z)<e.R){hurt(t,40,e.owner,'a² + b² = c²');burst(t.x,t.y+1,t.z,e.owner.d.color,1.5);}
     }else if(e.type==='tri'){
       done=moveTriangle(e,dt);
+    }else if(e.type==='sprout'){
+      e.speed=GAMEPLAY.sproutSpeed(e.t);
+      let remaining=e.speed*dt;
+      while(remaining>0&&!done){
+        const step=Math.min(.3,remaining);remaining-=step;e.distance+=step;e.totalDistance+=step;
+        const x=e.x+Math.sin(e.a)*e.distance,z=e.z+Math.cos(e.a)*e.distance;
+        e.m.position.set(x,e.y+1,z);
+        if(solidAt(x,e.y+1,z,e.owner)){done=true;break;}
+        for(const target of enemies(e.owner)){
+          if(target.shield>0||Math.abs(target.y-e.y)>2.2||Math.hypot(target.x-x,target.z-z)>e.width) continue;
+          hurt(target,GAMEPLAY.sproutDamage(e.totalDistance-.6),e.owner,'росток eˣ');
+          burst(x,e.y+1,z,e.owner.d.color,.7);done=true;break;
+        }
+        if(e.distance>=e.max) done=true;
+      }
+    }else if(e.type==='field'){
+      const owner=e.owner;
+      if(!owner.alive){done=true;}
+      else{
+        const radius=GAMEPLAY.fieldRadius(e.t);
+        e.m.scale.setScalar(radius);
+        e.m.material.opacity=.13+.1*Math.min(1,e.t/GAMEPLAY.FIELD_DURATION);
+        while(e.t>=e.nextTick&&e.t<=e.duration){
+          for(const target of enemies(owner)){
+            if(Math.abs(target.y-e.y)>=2||Math.hypot(target.x-e.x,target.z-e.z)>radius+.4) continue;
+            hurt(target,7,owner,'поле роста',{x:e.x,y:e.y,z:e.z});
+          }
+          e.nextTick+=GAMEPLAY.FIELD_TICK_INTERVAL;
+        }
+        if(e.t>=e.duration) done=true;
+      }
+    }else if(e.type==='whip'){
+      if(e.t<e.duration)e.m.material.opacity=.95;
+      else{
+        if(!e.hit){
+          let first=null,along=Infinity;
+          for(const target of enemies(e.owner)){
+            if(target.shield>0||Math.abs(target.y-e.y)>2.2) continue;
+            let closest=Infinity,targetAlong=Infinity;
+            for(let j=0;j<e.points.length;j++){
+              const p=e.points[j],d=Math.hypot(target.x-p.x,target.z-p.z);
+              if(d<closest){closest=d;targetAlong=j;}
+            }
+            if(closest<=.55&&targetAlong<along){first=target;along=targetAlong;}
+          }
+          if(first) hurt(first,GAMEPLAY.sinWhipDamage(e.crest),e.owner,e.crest?'гребень синусоиды':'хлыст-синусоида');
+          e.hit=true;
+        }
+        e.m.material.opacity=Math.max(0,1-(e.t-e.duration)/.2);
+        done=e.t>=e.duration+.2;
+      }
+    }else if(e.type==='ring'){
+      if(e.t>0){
+        const radius=e.t*11;e.m.visible=true;e.m.scale.set(radius,radius,1);
+        for(const target of enemies(e.owner)){
+          if(e.hit.size) break;
+          const dx=target.x-e.x,dz=target.z-e.z,d=Math.hypot(dx,dz);
+          if(Math.abs(d-radius)>=.7||Math.abs(target.y+.4-(e.y+.4))>=.8||
+             !GAMEPLAY.angleWithinArc(Math.atan2(dx,dz),e.a,e.arc)) continue;
+          const from={x:e.x,y:e.y,z:e.z},to={x:target.x,y:target.y,z:target.z};
+          let occluded=wallBlocksSegment(from,to);
+          const steps=Math.ceil(d/.25);
+          for(let j=1;!occluded&&j<steps;j++){
+            const t=j/steps;
+            if(solidAt(from.x+dx*t,from.y+(target.y-from.y)*t+.4,from.z+dz*t,e.owner)) occluded=true;
+          }
+          if(occluded) continue;
+          e.hit.add(target);hurt(target,14,e.owner,'волна синусоиды');break;
+        }
+        done=radius>=10;
+      }
     }else if(e.type==='flash'){
       e.m.material.opacity=.75*(1-.7*e.t/e.life);done=e.t>=e.life;
     }else if(e.type==='zone'){
@@ -980,7 +1048,12 @@ function updateEffects(dt){
       }
       done=r>=10;
     }
-    if(done){scene.remove(e.m);if(e.m.geometry){e.m.geometry.dispose();e.m.material.dispose();}effects.splice(i,1);}
+    if(done){
+      scene.remove(e.m);
+      if(e.m.traverse)e.m.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose();}});
+      else if(e.m.geometry){e.m.geometry.dispose();e.m.material.dispose();}
+      effects.splice(i,1);
+    }
   }
   for(let i=walls.length-1;i>=0;i--){const w=walls[i];w.t-=dt;if(w.t<=0){scene.remove(w.mesh);walls.splice(i,1);}}
   for(let i=texts.length-1;i>=0;i--){const t=texts[i];t.t-=dt;t.y+=dt*1.6;if(t.t<=0){t.el.remove();texts.splice(i,1);}}
