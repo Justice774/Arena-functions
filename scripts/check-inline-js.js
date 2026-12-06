@@ -43,8 +43,8 @@ const damageSandbox = {
   feed: () => {}, teamKills: () => 0, finish: () => {}, fighters: []
 };
 vm.runInNewContext(gameScript.slice(hurtStart, hurtEnd), damageSandbox, {filename:'public/index.html:damage-handler'});
-const attacker = {d:{m:1},bot:false,calm:0,kills:0,hp:100};
-const victim = {alive:true,shield:0,absorb:0,guard:0,hp:100,d:{hp:100},calm:0};
+const attacker = {x:-2,y:0,z:0,d:{m:1},bot:false,calm:0,kills:0,hp:100};
+const victim = {x:2,y:0,z:0,alive:true,shield:0,absorb:0,guard:0,hp:100,d:{hp:100},calm:0};
 sandbox.walls=[];
 sandbox.blocks=[{x0:-.5,x1:.5,z0:-1,z1:1,h:2}];
 assert.equal(damageSandbox.hurt(victim,10,attacker,'test'),false,'central damage handler rejects hits through cover');
