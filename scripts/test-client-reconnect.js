@@ -91,5 +91,15 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   await wait(500);
   assert.equal(FakeWebSocket.instances.length, 4, 'closed rooms are never automatically rejoined');
 
-  console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, clears stale state, and stops on explicit or server room closure');
+  let initialRejected = false;
+  const silentJoin = makePeerRooms().join('arena-silent', 'client').then(
+    () => false, () => { initialRejected = true; return true; });
+  const silentSocket = FakeWebSocket.instances[4];
+  silentSocket.open();
+  await wait(4300);
+  assert.equal(await silentJoin, true, 'initial join rejects instead of hanging when server never sends welcome');
+  assert.equal(initialRejected, true);
+  assert.equal(silentSocket.readyState, FakeWebSocket.CLOSED, 'silent initial socket is released after welcome timeout');
+
+  console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, clears stale state, times out silent joins, and stops on explicit or server room closure');
 })().catch(error => { console.error(error); process.exitCode = 1; });
