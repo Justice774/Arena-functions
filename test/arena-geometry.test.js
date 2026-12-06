@@ -32,11 +32,13 @@ test('respects the wall bottom and top heights', () => {
   assert.equal(segmentBlockedByBarrier({x:-2,y:3,z:0},{x:2,y:3,z:0},wall), false);
   assert.equal(segmentBlockedByBarrier({x:-2,y:2,z:0},{x:2,y:2,z:0},{...wall,baseY:1.5,topY:2.5}), true);
 });
-test('checks every hostile barrier but ignores the attacker own barrier', () => {
+test('blocks attacks through every barrier, including the attacker's own wall', () => {
   const own = {...wall, owner:'attacker'};
   const hostile = {...wall, x:1, owner:'enemy'};
-  assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[own],'attacker'), false);
-  assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[own,hostile],'attacker'), true);
+  const origin = {x:-2,y:1,z:0}, target = {x:2,y:1,z:0};
+  assert.equal(segmentBlockedByAnyBarrier(origin,target,[own],'attacker'), true);
+  assert.equal(segmentBlockedByAnyBarrier(origin,target,[hostile],'attacker'), true);
+  assert.equal(segmentBlockedByAnyBarrier(origin,target,[own,hostile],'attacker'), true);
 });
 test('treats ownerless barriers as hostile when no attacker is supplied', () =>
   assert.equal(segmentBlockedByAnyBarrier({x:-2,y:1,z:0},{x:2,y:1,z:0},[wall]), true));
