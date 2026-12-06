@@ -504,7 +504,7 @@ function sprout(f){
 }
 function reachableBeforeWall(f,aim,max){
   const dx=aim.x-f.x,dz=aim.z-f.z,len=Math.hypot(dx,dz)||1,limit=Math.min(len,max);
-  const start={x:f.x,y:f.y,z:f.z};let point={x:f.x,y:f.y,z:f.z};
+  const start={x:f.x,y:f.y,z:f.z};let point=null;
   for(let d=Math.min(.4,limit);d<=limit+1e-9;d+=.4){
     const x=clamp(f.x+dx/len*d,-ARENA+1,ARENA-1),z=clamp(f.z+dz/len*d,-ARENA+1,ARENA-1);
     const y=groundAt(x,z,.55,20);
@@ -515,6 +515,7 @@ function reachableBeforeWall(f,aim,max){
 }
 function growField(f,aim){
   const p=reachableBeforeWall(f,aim,10);
+  if(!p) return;
   const geometry=new THREE.CircleGeometry(1,48);
   const material=new THREE.MeshBasicMaterial({color:0xff5a5a,transparent:true,opacity:.2,side:THREE.DoubleSide,depthWrite:false});
   const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.position.set(p.x,p.y+.07,p.z);scene.add(mesh);
@@ -975,7 +976,7 @@ function updateEffects(dt){
           hurt(target,GAMEPLAY.sproutDamage(e.totalDistance-.6),e.owner,'росток eˣ');
           burst(x,e.y+1,z,e.owner.d.color,.7);done=true;break;
         }
-        if(e.distance>=e.max) done=true;
+        if(e.totalDistance>=e.max) done=true;
       }
     }else if(e.type==='field'){
       const owner=e.owner;
