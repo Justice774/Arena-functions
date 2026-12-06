@@ -22,12 +22,38 @@ function send(ws, data) {
 const { broadcastSnapshot, MAX_SNAPSHOT_BUFFERED_BYTES } = require('./server/snapshot-broadcast');
 const { tickActiveRooms } = require('./server/room-scheduler');
 let simulationTimer = null;
+const simulationPerf = {
+  windowStartedAt: performance.now(), frames: 0, maxFrameMs: 0,
+  maxRoomAdvanceMs: 0, droppedSimulationMs: 0, maxActiveRooms: 0
+};
 
 function runSimulationFrame() {
-  const now = performance.now();
-  const metrics = tickActiveRooms(rooms, now, (room, state) => {
+  const frameStartedAt = performance.now();
+  const metrics = tickActiveRooms(rooms, frameStartedAt, (room, state) => {
     broadcastSnapshot(room, state);
   });
+  if (process.env.ARENA_PERF_LOG === '1') {
+    simulationPerf.frames++;
+    simulationPerf.maxFrameMs = Math.max(simulationPerf.maxFrameMs, performance.now() - frameStartedAt);
+    simulationPerf.maxRoomAdvanceMs = Math.max(simulationPerf.maxRoomAdvanceMs, metrics.maxRoomAdvanceMs);
+    simulationPerf.droppedSimulationMs += metrics.totalDroppedMs;
+    simulationPerf.maxActiveRooms = Math.max(simulationPerf.maxActiveRooms, metrics.activeRooms);
+    if (performance.now() - simulationPerf.windowStartedAt >= 10000) {
+      console.log('ARENA_SIM_PERF ' + JSON.stringify({
+        ...simulationPerf,
+        windowMs: Math.round(performance.now() - simulationPerf.windowStartedAt),
+        droppedSimulationMs: Number(simulationPerf.droppedSimulationMs.toFixed(2)),
+        maxFrameMs: Number(simulationPerf.maxFrameMs.toFixed(3)),
+        maxRoomAdvanceMs: Number(simulationPerf.maxRoomAdvanceMs.toFixed(3))
+      }));
+      simulationPerf.windowStartedAt = performance.now();
+      simulationPerf.frames = 0;
+      simulationPerf.maxFrameMs = 0;
+      simulationPerf.maxRoomAdvanceMs = 0;
+      simulationPerf.droppedSimulationMs = 0;
+      simulationPerf.maxActiveRooms = 0;
+    }
+  }
   if (metrics.activeRooms === 0 && simulationTimer) {
     clearInterval(simulationTimer);
     simulationTimer = null;
