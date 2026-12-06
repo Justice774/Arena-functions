@@ -2,7 +2,8 @@
 
 const crypto = require('node:crypto');
 const { AuthoritativeRoom } = require('./authoritative-room');
-const { createFighterState } = require('./arena-lifecycle');
+const { createFighterState, respawnFighter } = require('./arena-lifecycle');
+const { createArena } = require('./arena-simulation');
 const { createMatchState, simulateMatchTick, serializeMatchState } = require('./arena-match');
 const { kindDescriptor, KINDS } = require('./arena-kinds');
 
@@ -88,8 +89,10 @@ class ArenaRoom {
       fighters.push(fighter);
     });
 
+    const arena = createArena();
+    for (const fighter of fighters) respawnFighter(fighter, fighters, arena, settings.random);
     this.match = createMatchState({
-      matchId, fighters, mode: settings.mode === 'time' ? 'time' : 'frags',
+      matchId, fighters, arena, mode: settings.mode === 'time' ? 'time' : 'frags',
       timeLimit: Number.isFinite(settings.timeLimit) ? settings.timeLimit : 300,
       goal: Number.isFinite(settings.goal) ? settings.goal : 7,
       difficulty: settings.difficulty,
