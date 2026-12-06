@@ -43,6 +43,8 @@ assert.equal(room.advance(0).steps, 0, 'first clock sample initializes the fixed
 const first = room.advance(50);
 assert.equal(first.steps, 3, '50ms at 60Hz advances three deterministic simulation ticks');
 assert.equal(first.snapshot.tick, 3, 'snapshot carries the latest server tick');
+assert.equal(first.snapshot.players.find(p => p.id === 'p1').lastInputSeq, 1,
+  'snapshot acknowledges the latest accepted input sequence');
 assert.equal(ticks[0].input.q, true, 'Q counter produces a one-tick edge');
 assert.equal(ticks[1].input.q, false, 'Q edge is not repeated while held');
 assert.ok(room.state.x > 0, 'server simulation callback owns and changes authoritative state');
