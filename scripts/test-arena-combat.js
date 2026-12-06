@@ -15,7 +15,7 @@ function runTicks(state, count, inputForTick = () => new Map()) {
 const red = createFighterState({ id: 'red', kind: 'exp', team: 1, descriptor });
 const victim = createFighterState({ id: 'victim', kind: 'sin', team: 2, descriptor: { ...descriptor, m: 0.66 } });
 red.x = -7; red.z = -8; red.face = 0;
-victim.x = -7; victim.z = -2; victim.shield = 0;
+victim.x = -6.2; victim.z = -2; victim.shield = 0; // 0.8 units off the red projectile centerline
 const openArena = createArena({ blocks: [], walls: [] });
 const redState = createMatchState({ fighters: [red, victim], arena: openArena });
 runTicks(redState, 1, () => new Map([['red', { fire: true, mx: 0, mz: 0 }]]));
@@ -34,7 +34,7 @@ assert.equal(redState.effects.length, 0, 'projectile is removed after a hit');
 const blue = createFighterState({ id: 'blue', kind: 'sin', team: 1, descriptor: { ...descriptor, m: 0.66 } });
 const blueVictim = createFighterState({ id: 'blue-victim', kind: 'exp', team: 2, descriptor });
 blue.x = -7; blue.z = -8; blue.face = 0;
-blueVictim.x = -7; blueVictim.z = -3; blueVictim.shield = 0;
+blueVictim.x = -6.3; blueVictim.z = -3; blueVictim.shield = 0; // 0.7 units off the blue whip centerline
 const blueState = createMatchState({ fighters: [blue, blueVictim], arena: openArena });
 runTicks(blueState, 1, () => new Map([['blue', { fire: true, mx: 0, mz: 0 }]]));
 assert.equal(blueState.effects[0].type, 'whip');
