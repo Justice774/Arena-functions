@@ -1262,47 +1262,84 @@ function makePeerRooms(){
     async join(roomId, role){
       const proto=location.protocol==='https:'?'wss:':'ws:';
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
-      const ws=new WebSocket(url);
-      let selfId=null, ownPresence={}, peerList=[], peerView=null, peerIndex=new Map(), peerInputs=new Map(), latestState=null, closed=false, joined=false, serverMode=false, selfIsOwner=role==='host';
+      let ws=null,selfId=null,ownPresence={},peerList=[],peerView=null,peerIndex=new Map(),peerInputs=new Map(),latestState=null;
+      let closed=false,connected=false,joined=false,serverMode=false,selfIsOwner=role==='host',reconnecting=false;
       const resumeKey='arena.resume.'+roomId;
       let resumeToken=null,lastInputSeq=-1,inputCounters={q:0,e:0,jump:0},resumedSession=false;
+      let reconnectTimer=null,reconnectStarted=0,reconnectAttempt=0,connectGeneration=0;
+      const statusListeners=new Set(),reconnectListeners=new Set();
       try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
-      const waiters=[];
-      const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
-      const ready=new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(new Error('Сервер не отвечает')),12000);
-        waiters.push({resolve,reject,timer});
-      });
-      ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})})));
-      ws.addEventListener('message',ev=>{
-        let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
-        if(msg.type==='welcome'){
-          selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;
-          if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
-          resumedSession=msg.resumed===true;
-          if(resumedSession)say('Соединение восстановлено: ты вернулся в прежний матч.');
-          lastInputSeq=Number.isSafeInteger(msg.lastInputSeq)?msg.lastInputSeq:-1;
-          inputCounters=msg.inputCounters&&typeof msg.inputCounters==='object'?msg.inputCounters:{q:0,e:0,jump:0};
-          settle(true);
-        }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
-        else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
-        else if(msg.type==='state'){latestState=msg.state;}
-        else if(msg.type==='server_state'){latestState=msg.snapshot;}
-        else if(msg.type==='owner_changed'){selfIsOwner=msg.ownerId===selfId;}
-        else if(msg.type==='error'){const error=new Error(msg.message||'Ошибка сервера');if(!joined&&/возврата|истекло|недействителен/i.test(error.message)){try{localStorage.removeItem(resumeKey);}catch(e){}resumeToken=null;}settle(false,error);if(joined)say(error.message);}
-        else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
-      });
-      ws.addEventListener('close',()=>{closed=true;peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
-      ws.addEventListener('error',()=>{if(!joined)settle(false,new Error('Ошибка соединения с сервером'));});
+      let resolveReady,rejectReady;
+      const ready=new Promise((resolve,reject)=>{resolveReady=resolve;rejectReady=reject;});
+      const notifyStatus=status=>{for(const fn of statusListeners){try{fn(status);}catch(e){}}};
+      const notifyReconnect=()=>{for(const fn of reconnectListeners){try{fn({lastInputSeq,inputCounters,resumed:resumedSession});}catch(e){}}};
+      const clearResume=()=>{try{localStorage.removeItem(resumeKey);}catch(e){}resumeToken=null;};
+      const settleError=message=>{if(!joined){rejectReady(new Error(message));joined=true;}};
+      const scheduleReconnect=()=>{
+        if(closed||!joined||reconnectTimer!==null)return;
+        if(!reconnecting){reconnecting=true;reconnectStarted=Date.now();reconnectAttempt=0;notifyStatus('reconnecting');say('Связь потеряна. Автоматически переподключаемся…');}
+        const elapsed=Date.now()-reconnectStarted;
+        if(elapsed>=18000||!resumeToken){reconnecting=false;closed=true;notifyStatus('failed');say('Не удалось восстановить соединение. Вернись в комнату по коду.');return;}
+        const wait=Math.min(4000,400*Math.pow(2,Math.min(reconnectAttempt++,4)));
+        reconnectTimer=setTimeout(()=>{reconnectTimer=null;openSocket(true);},wait);
+      };
+      const openSocket=isReconnect=>{
+        if(closed)return;
+        const generation=++connectGeneration;
+        let socket;
+        try{socket=new WebSocket(url);}catch(e){if(isReconnect)scheduleReconnect();else settleError('Не удалось создать соединение');return;}
+        ws=socket;
+        socket.addEventListener('open',()=>{
+          if(generation!==connectGeneration||closed)return;
+          try{socket.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})}));}
+          catch(e){try{socket.close();}catch(ignore){}}
+        });
+        socket.addEventListener('message',ev=>{
+          if(generation!==connectGeneration||closed)return;
+          let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
+          if(msg.type==='welcome'){
+            selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);
+            if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
+            resumedSession=msg.resumed===true;
+            lastInputSeq=Number.isSafeInteger(msg.lastInputSeq)?msg.lastInputSeq:-1;
+            inputCounters=msg.inputCounters&&typeof msg.inputCounters==='object'?msg.inputCounters:{q:0,e:0,jump:0};
+            const wasReconnect=reconnecting;
+            connected=true;joined=true;reconnecting=false;reconnectAttempt=0;reconnectStarted=0;
+            if(wasReconnect&&resumedSession){say('Соединение восстановлено. Продолжаем матч.');notifyStatus('connected');notifyReconnect();}
+            else if(wasReconnect){notifyStatus('connected');notifyReconnect();}
+            else if(resumedSession)say('Соединение восстановлено: ты вернулся в прежний матч.');
+            resolveReady();
+          }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
+          else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
+          else if(msg.type==='state'){latestState=msg.state;}
+          else if(msg.type==='server_state'){latestState=msg.snapshot;}
+          else if(msg.type==='owner_changed'){selfIsOwner=msg.ownerId===selfId;}
+          else if(msg.type==='error'){
+            const error=new Error(msg.message||'Ошибка сервера');
+            if(!joined&&/возврата|истекло|недействителен/i.test(error.message))clearResume();
+            if(!joined){settleError(error.message);return;}
+            if(reconnecting&&/возврата|истекло|недействителен|комната с таким кодом/i.test(error.message)){
+              clearResume();closed=true;reconnecting=false;notifyStatus('failed');say('Время восстановления истекло. Нужно заново войти в комнату.');
+            }else if(connected)say(error.message);
+          }else if(msg.type==='room_closed'){closed=true;connected=false;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;notifyStatus('closed');say('Комната закрыта.');}
+        });
+        socket.addEventListener('close',()=>{
+          if(generation!==connectGeneration||closed)return;
+          connected=false;peerList=[];peerView=null;
+          if(!joined)settleError('Не удалось подключиться к серверу');
+          else scheduleReconnect();
+        });
+        socket.addEventListener('error',()=>{
+          if(generation!==connectGeneration||closed)return;
+          if(!joined)settleError('Ошибка соединения с сервером');
+        });
+      };
+      openSocket(false);
       await ready;
       const self={peer:selfId,presence:ownPresence,sameTab:true,kind:'player'};
       return {
         peers(){
-          if(!peerView){
-            self.presence=ownPresence;
-            peerView=[self];
-            for(const p of peerList) if(p.id!==selfId) peerView.push({peer:p.id,presence:p.presence||{},sameTab:false,kind:'player'});
-          }
+          if(!peerView){self.presence=ownPresence;peerView=[self];for(const p of peerList)if(p.id!==selfId)peerView.push({peer:p.id,presence:p.presence||{},sameTab:false,kind:'player'});}
           return peerView;
         },
         peer(id){return peerIndex.get(id)||null;},
@@ -1312,37 +1349,34 @@ function makePeerRooms(){
         get lastInputSeq(){return lastInputSeq;},
         get inputCounters(){return inputCounters;},
         get resumed(){return resumedSession;},
+        get isConnected(){return connected;},
         isOwner(){return selfIsOwner;},
+        onStatus(fn){if(typeof fn==='function')statusListeners.add(fn);return()=>statusListeners.delete(fn);},
+        onReconnect(fn){if(typeof fn==='function')reconnectListeners.add(fn);return()=>reconnectListeners.delete(fn);},
         startMatch(settings){
-          if(!serverMode||!selfIsOwner||closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Недоступен запуск матча'));
+          if(!serverMode||!selfIsOwner||!connected||!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Недоступен запуск матча'));
           ws.send(JSON.stringify({type:'start_match',settings}));return Promise.resolve();
         },
         sendInput(input){
-          if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
-          // Inputs are replaceable: while the socket is congested, keep sampling locally
-          // and send the newest controls once the queue drains instead of replaying stale movement.
+          if(closed||!connected||!ws||ws.readyState!==WebSocket.OPEN)return Promise.resolve(false);
           if(serverMode&&ws.bufferedAmount>2048)return Promise.resolve(false);
           const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0,
             serverTime:Number.isFinite(latestState?.serverTime)?latestState.serverTime:undefined}:input;
           ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve(true);
         },
         sendState(state){
-          if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
+          if(closed||!connected||!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
           ws.send(JSON.stringify({type:'state',state}));return Promise.resolve();
         },
         presence(patch){
-          if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
-          ownPresence={...ownPresence};
-          Object.assign(ownPresence,patch);
-          self.presence=ownPresence;
-          if(peerView) peerView[0]=self;
-          ws.send(JSON.stringify({type:'presence',presence:patch}));
-          return Promise.resolve();
+          ownPresence={...ownPresence};Object.assign(ownPresence,patch);self.presence=ownPresence;if(peerView)peerView[0]=self;
+          if(closed||!connected||!ws||ws.readyState!==WebSocket.OPEN)return Promise.resolve(false);
+          ws.send(JSON.stringify({type:'presence',presence:patch}));return Promise.resolve(true);
         },
         leave(){
-          if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
-          try{localStorage.removeItem(resumeKey);}catch(e){}
-          resumeToken=null;ws.close();closed=true;return Promise.resolve();
+          closed=true;connected=false;if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;
+          if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
+          clearResume();resumeToken=null;notifyStatus('closed');if(ws)ws.close();return Promise.resolve();
         }
       };
     }
