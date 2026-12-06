@@ -41,7 +41,7 @@ function createBotContext(arena) {
 
 function ensureAI(fighter) {
   if (!fighter.ai) {
-    fighter.ai = { think: 0, strafe: 1, err: 0, nav: 0, path: null };
+    fighter.ai = { think: 0, strafe: 1, err: 0, nav: 0, path: null, targetId: null, targetScan: 0 };
   }
   return fighter.ai;
 }
@@ -104,13 +104,22 @@ function clearWay(fighter, target, geometry) {
 function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.random) {
   const ai = ensureAI(fighter);
   const geometry = context.arena.geometry;
-  let target = null, best = Infinity;
-  for (const other of fighters) {
-    if (!other.alive || other === fighter || other.team === fighter.team) continue;
-    const raw = Math.hypot(other.x - fighter.x, other.z - fighter.z) + other.hp * 0.03;
-    if (raw >= best) continue;
-    const score = raw + (geometry.sees(fighter, other) ? 0 : 8);
-    if (score < best) { best = score; target = other; }
+  ai.targetScan -= dt;
+  let target = ai.targetId ? fighters.find(other => other.id === ai.targetId) : null;
+  if (ai.targetScan <= 0 || !target || !target.alive || target.team === fighter.team) {
+    target = null;
+    let best = Infinity;
+    for (const other of fighters) {
+      if (!other.alive || other === fighter || other.team === fighter.team) continue;
+      const raw = Math.hypot(other.x - fighter.x, other.z - fighter.z) + other.hp * 0.03;
+      if (raw >= best) continue;
+      const score = raw + (geometry.sees(fighter, other) ? 0 : 8);
+      if (score < best) { best = score; target = other; }
+    }
+    ai.targetId = target ? target.id : null;
+    // Target selection is tactical, not a per-frame operation. Keep the
+    // current target for 120 ms, while refreshing its line of sight below.
+    ai.targetScan = 0.12;
   }
   if (!target) return { mx: 0, mz: 0, aiming: false, fire: false, q: false, e: false, jump: false };
   ai.think -= dt;
