@@ -120,3 +120,55 @@ test('red and blue basic attacks use their new server cooldowns', () => {
   assert.ok(Math.abs(red.cooldowns.attack - 0.9) < 1e-10);
   assert.ok(Math.abs(blue.cooldowns.attack - 0.7) < 1e-10);
 });
+
+test('red Q is blocked by a hostile wall between the field and its target', () => {
+  const room = new MatchRoom({ id: 'red-field-wall' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 3, z: 0 });
+  room.start(); red.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: red.y });
+  room.submitInput(red.id, input(1, { aimX: 3, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  step(room, 70, 120);
+  assert.equal(target.hp, target.maxHp);
+});
+
+test('red Q field is removed immediately when its owner dies', () => {
+  const room = new MatchRoom({ id: 'red-field-owner-death' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  room.addPlayer({ id: 'target', kind: 'sin', x: 3, z: 0 });
+  room.start(); red.shield = 0;
+  room.submitInput(red.id, input(1, { aimX: 3, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.fields.length, 1);
+  red.alive = false;
+  step(room, 1, 120);
+  assert.equal(room.fields.length, 0);
+});
+
+test('sin directional Q damages a target inside the aimed sector', () => {
+  const room = new MatchRoom({ id: 'blue-q-inside-sector' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 3.5 });
+  room.start(); blue.shield = 0; target.shield = 0;
+  room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  step(room, 100, 110);
+  assert.ok(target.hp < target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'ring_hit' && event.targetId === target.id));
+});
+
+test('combat snapshot publishes enough geometry to render red and blue telegraphs', () => {
+  const room = new MatchRoom({ id: 'combat-snapshot' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 3, z: 0 });
+  room.start(); red.shield = 0; blue.shield = 0;
+  room.submitInput(red.id, input(1, { aimX: 0, aimZ: 5, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.submitInput(blue.id, input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  const snapshot = room.snapshot();
+  assert.equal(snapshot.fields.length, 1);
+  assert.equal(snapshot.whips.length, 1);
+  assert.ok(Number.isFinite(snapshot.fields[0].radius));
+  assert.ok(Number.isFinite(snapshot.whips[0].angle));
+  assert.equal(snapshot.fighters.find(f => f.id === red.id).surge, 0);
+});
