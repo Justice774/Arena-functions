@@ -236,6 +236,25 @@ function blocked(x,z,y,r=.55){
   }
   return false;
 }
+// Move in <=0.2-unit samples so fast dashes cannot tunnel through thin cover.
+// The optional end height lets jumps clear low obstacles only when their arc is high enough.
+function sweepMove(x,z,dx,dz,y,r=.55,yEnd=y){
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.2));
+  let px=x,pz=z,py=y;
+  for(let i=1;i<=steps;i++){
+    const ty=y+(yEnd-y)*i/steps;
+    const nx=clamp(x+dx*i/steps,-ARENA+.6,ARENA-.6);
+    const nz=clamp(z+dz*i/steps,-ARENA+.6,ARENA-.6);
+    const beforeX=px,beforeZ=pz;
+    if(!blocked(nx,pz,ty,r)) px=nx;
+    if(!blocked(px,nz,ty,r)) pz=nz;
+    py=ty;
+    // A horizontal dash stops at a solid face; a jump may keep rising in place
+    // and resume once its feet are high enough to clear the obstacle.
+    if(px===beforeX&&pz===beforeZ&&yEnd===y) break;
+  }
+  return {x:px,y:py,z:pz};
+}
 // A 1/x wall is absolute: its owner receives no special attack/projectile pass-through.
 const solidAt=(x,y,z,_owner)=>blocks.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&y<b.h)||
   walls.some(w=>{const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
@@ -935,8 +954,10 @@ function updateFighter(f,dt){
   const ox=f.x,oz=f.z;
   if(f.leap){
     const L=f.leap;L.t+=dt;const k=Math.min(1,L.t/L.T);
-    f.x=L.x0+(L.x1-L.x0)*k;f.z=L.z0+(L.z1-L.z0)*k;
-    f.y=L.y0+(L.y1-L.y0)*k+20*k*(1-k); // та самая парабола
+    const tx=L.x0+(L.x1-L.x0)*k,tz=L.z0+(L.z1-L.z0)*k;
+    const ty=L.y0+(L.y1-L.y0)*k+20*k*(1-k); // та самая парабола
+    const moved=sweepMove(f.x,f.z,tx-f.x,tz-f.z,f.y,.55,ty);
+    f.x=moved.x;f.z=moved.z;f.y=moved.y;
     if(k>=1){f.leap=null;f.vy=0;splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');}
   }else{
     const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
@@ -949,10 +970,8 @@ function updateFighter(f,dt){
       burst(f.x,f.y+1,f.z,f.d.color,.5);
       if(D.t>D.dur) f.dash=null;
     }
-    const nx=f.x+mx*sp*dt,nz=f.z+mz*sp*dt;
-    const trapped=blocked(f.x,f.z,f.y); // стена появилась прямо на бойце — выпускаем
-    if(trapped||!blocked(nx,f.z,f.y)) f.x=clamp(nx,-ARENA+.6,ARENA-.6);
-    if(trapped||!blocked(f.x,nz,f.y)) f.z=clamp(nz,-ARENA+.6,ARENA-.6);
+    const moved=sweepMove(f.x,f.z,mx*sp*dt,mz*sp*dt,f.y);
+    f.x=moved.x;f.z=moved.z;
     const g=groundAt(f.x,f.z,.55,f.y);
     if(f.jumpWish&&f.y<=g+.05) f.vy=9.5;
     f.vy-=24*dt;f.y+=f.vy*dt;
