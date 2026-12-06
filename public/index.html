@@ -1601,6 +1601,11 @@ function predictLocalMovement(f,input,dt){
   f.y+=f.vy*dt;
   if(f.y<=floor){f.y=floor;f.vy=0;}
 }
+function updateSnapshotJitter(previousJitter, intervalMs){
+  const deviation=Math.abs(Math.max(0,Number.isFinite(intervalMs)?intervalMs:50)-50);
+  const jitter=Math.max(0,Number.isFinite(previousJitter)?previousJitter:0)*.8+deviation*.2;
+  return {jitter,delay:clamp(100+jitter*2,100,220)};
+}
 function sampleRemoteSnapshot(samples, renderTime, maxExtrapolationMs=75){
   if(!Array.isArray(samples)||samples.length===0)return null;
   if(samples.length===1)return {...samples[0]};
@@ -1635,9 +1640,9 @@ function serverStep(dt){
     net.lastSnapshotTick=snapshot.tick;
     if(net.lastSnapshotArrival>0){
       const interval=Math.max(0,sampleTime-net.lastSnapshotArrival);
-      const deviation=Math.abs(interval-50);
-      net.snapshotJitter=net.snapshotJitter*.8+deviation*.2;
-      net.interpolationDelay=clamp(100+net.snapshotJitter*2,100,220);
+      const timing=updateSnapshotJitter(net.snapshotJitter,interval);
+      net.snapshotJitter=timing.jitter;
+      net.interpolationDelay=timing.delay;
     }
     net.lastSnapshotArrival=sampleTime;
   }
