@@ -24,6 +24,11 @@ assert.equal(redState.events[0].type, 'a', 'server records basic attacks for cli
 assert.equal(redState.events[0].fighterId, 'red');
 runTicks(redState, 90);
 assert.ok(victim.hp < victim.maxHp, 'red sprout travels and applies distance-scaled server damage');
+const redHit = redState.events.find(event => event.type === 'h');
+assert.ok(redHit, 'red damage is emitted as a server-confirmed visual event');
+assert.equal(redHit.targetId, 'victim');
+assert.equal(redHit.sourceId, 'red');
+assert.ok(redHit.damage > 0);
 assert.equal(redState.effects.length, 0, 'projectile is removed after a hit');
 
 const blue = createFighterState({ id: 'blue', kind: 'sin', team: 1, descriptor: { ...descriptor, m: 0.66 } });
@@ -36,6 +41,8 @@ assert.equal(blueState.effects[0].type, 'whip');
 runTicks(blueState, 40);
 assert.ok(blueVictim.hp < blueVictim.maxHp,
   'blue whip resolves after its windup and applies server damage');
+assert.ok(blueState.events.some(event => event.type === 'h' && event.targetId === 'blue-victim'),
+  'blue damage is emitted as a server-confirmed visual event');
 assert.equal(blueState.effects.length, 0);
 
 const blockedRed = createFighterState({ id: 'blocked-red', kind: 'exp', team: 1, descriptor });
