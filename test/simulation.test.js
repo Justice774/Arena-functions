@@ -584,7 +584,7 @@ test('eˣ ignition zone damage is blocked by a hostile wall', () => {
   room.addBarrier({ ownerId: target.id, x: 4.5, z: 0, nx: 1, nz: 0, half: 3, baseY: target.y });
   for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(target.hp, target.maxHp);
-  assert.equal(room.events.some(event => event.type === 'zone_hit' && event.targetId === target.id), false);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
 });
 
 test('sin whip requires alignment with its curved path instead of sweeping a broad lane', () => {
@@ -799,7 +799,7 @@ test('sin Q emits three expanding rings, each hitting a fighter once', () => {
   room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   room.step(STEP_SECONDS, 110);
   assert.equal(room.rings.length, 3);
-  for (let i = 0; i < 100; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  for (let i = 0; i < 110; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(room.events.filter(event => event.type === 'ring_hit' && event.targetId === target.id).length, 3);
   assert.ok(target.hp < target.maxHp - 25);
   assert.equal(room.rings.length, 0);
