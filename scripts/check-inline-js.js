@@ -9,6 +9,6 @@ const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
 if (scripts.length === 0) throw new Error('No inline scripts found in public/index.html');
 
 for (let i = 0; i < scripts.length; i++) {
-  new vm.Script(scripts[i][2], { filename: \`public/index.html:inline-script-\${i + 1}\` });
+  new vm.Script(scripts[i][2], { filename: 'public/index.html:inline-script-' + (i + 1) });
 }
-console.log(\`Syntax OK: \${scripts.length} inline scripts in public/index.html\`);
+console.log('Syntax OK: ' + scripts.length + ' inline scripts in public/index.html');
