@@ -225,4 +225,4 @@ function serializeMatchState(state) {
   };
 }
 
-module.exports = { createMatchState, simulateMatchTick, serializeMatchState };
+module.exports = { createMatchState, simulateMatchTick, serializeMatchState, recordCombatEvent };
