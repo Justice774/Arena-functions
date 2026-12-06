@@ -76,5 +76,19 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.equal(room.isConnected, false);
   await wait(850);
   assert.equal(FakeWebSocket.instances.length, 3, 'explicit leave cancels further automatic reconnect attempts');
-  console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, and does not queue stale inputs');
+
+  const closedPromise = makePeerRooms().join('arena-closed', 'client');
+  const closedSocket = FakeWebSocket.instances[3];
+  closedSocket.open();
+  closedSocket.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-2',
+    authoritative: true, resumeToken: 'c'.repeat(64), peers: [], lastInputSeq: -1,
+    inputCounters: { q: 0, e: 0, jump: 0 } }) });
+  const closedRoom = await closedPromise;
+  closedSocket.emit('message', { data: JSON.stringify({ type: 'room_closed' }) });
+  assert.equal(closedRoom.isConnected, false, 'server room closure marks the client disconnected');
+  assert.equal(closedSocket.readyState, FakeWebSocket.CLOSED, 'server room closure releases the WebSocket');
+  await wait(500);
+  assert.equal(FakeWebSocket.instances.length, 4, 'closed rooms are never automatically rejoined');
+
+  console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, clears stale state, and stops on explicit or server room closure');
 })().catch(error => { console.error(error); process.exitCode = 1; });
