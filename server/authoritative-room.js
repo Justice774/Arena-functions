@@ -1,6 +1,8 @@
 'use strict';
 
 const DEFAULT_INPUT_TIMEOUT_MS = 250;
+const DEFAULT_INPUT_RATE_PER_SECOND = 90;
+const DEFAULT_INPUT_BURST = 120;
 const DEFAULT_MAX_PLAYERS = 10;
 const DEFAULT_MAX_CATCH_UP_TICKS = 5;
 
@@ -59,6 +61,8 @@ class AuthoritativeRoom {
     this.tickMs = 1000 / this.tickRate;
     this.snapshotIntervalMs = 1000 / clamp(Math.floor(finite(options.snapshotRate, 20)), 1, 60);
     this.inputTimeoutMs = Math.max(50, finite(options.inputTimeoutMs, DEFAULT_INPUT_TIMEOUT_MS));
+    this.inputRatePerSecond = clamp(finite(options.inputRatePerSecond, DEFAULT_INPUT_RATE_PER_SECOND), 10, 240);
+    this.inputBurst = clamp(finite(options.inputBurst, DEFAULT_INPUT_BURST), 10, 300);
     this.maxPlayers = clamp(Math.floor(finite(options.maxPlayers, DEFAULT_MAX_PLAYERS)), 1, DEFAULT_MAX_PLAYERS);
     this.maxCatchUpTicks = clamp(Math.floor(finite(options.maxCatchUpTicks, DEFAULT_MAX_CATCH_UP_TICKS)), 1, 12);
     this.simulateTick = options.simulateTick;
@@ -82,6 +86,8 @@ class AuthoritativeRoom {
       input: neutralInput(),
       lastInputAt: -Infinity,
       lastSeq: -1,
+      inputTokens: this.inputBurst,
+      inputTokenAt: null,
       lastQ: 0,
       lastE: 0,
       lastJump: 0
@@ -101,8 +107,20 @@ class AuthoritativeRoom {
     const input = sanitizeInput(packet);
     if (!input) return false;
 
+    const acceptedAt = finite(nowMs, 0);
+    if (player.inputTokenAt === null) {
+      player.inputTokenAt = acceptedAt;
+    } else {
+      const elapsedMs = Math.max(0, acceptedAt - player.inputTokenAt);
+      player.inputTokens = Math.min(this.inputBurst,
+        player.inputTokens + elapsedMs * this.inputRatePerSecond / 1000);
+      player.inputTokenAt = Math.max(player.inputTokenAt, acceptedAt);
+    }
+    if (player.inputTokens < 1) return false;
+    player.inputTokens -= 1;
+
     player.lastSeq = packet.seq;
-    player.lastInputAt = finite(nowMs, 0);
+    player.lastInputAt = acceptedAt;
     player.input = input;
     return true;
   }
