@@ -17,6 +17,9 @@ function createMatchState(options = {}) {
   const arena = options.arena || createArena();
   const difficulty = Math.max(0, Math.min(2,
     Math.floor(Number.isFinite(options.difficulty) ? options.difficulty : 1)));
+  for (const fighter of fighters) {
+    if (fighter.bot && !Number.isFinite(fighter.difficulty)) fighter.difficulty = difficulty;
+  }
   const botContext = createBotContext(arena);
   const state = {
     arena,
