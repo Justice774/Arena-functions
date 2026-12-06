@@ -893,7 +893,7 @@ function pause(){ // в сетевом бою мир не останавлива
   $('resume').textContent='Продолжить';$('resume').hidden=false;$('toMenu').textContent=net?'Выйти из команды':'В меню';$('pause').hidden=false;
 }
 function resume(){
-  if(state==='over'){if(!net) startMatch();else if(net.role==='host') hostStart();return;}
+  if(state==='over'){if(!net) startMatch();else if(net.serverMode&&net.room.isOwner()) hostStart();else if(net.role==='host') hostStart();return;}
   state='play';$('pause').hidden=true;
 }
 const ranking=()=>fighters.filter(f=>!f.gone).sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);
@@ -913,8 +913,9 @@ function finish(w){
   }
   $('pauseTitle').textContent=title;
   $('result').innerHTML=head+ranking().map(f=>`${f.name}: ${f.kills} фр. / ${f.deaths} см.`).join('<br>');
-  $('resume').textContent=net&&net.role==='client'?'Ждём хоста…':'Ещё раз';
-  $('resume').hidden=!!(net&&net.role==='client');
+  const canRestart=!net||(net.serverMode&&net.room.isOwner())||net.role==='host';
+  $('resume').textContent=canRestart?'Ещё раз':'Ждём запуска…';
+  $('resume').hidden=!canRestart;
   $('toMenu').textContent=net?'Выйти из команды':'В меню';$('pause').hidden=false;
   if(net&&net.role==='host') hostSend(true);
 }
@@ -1434,7 +1435,7 @@ function remoteInput(f){
   return out;
 }
 function hostSend(force){
-  if(!net||net.role!=='host'||!net.matchId) return;
+  if(!net||net.serverMode||net.role!=='host'||!net.matchId) return;
   const now=performance.now();
   if(!force&&now-net.sent<66) return;
   net.sent=now;
@@ -1530,6 +1531,7 @@ function serverStep(dt){
       gone:!!v.gone,leap:null,dash:null
     });
     f.mesh.g.visible=!!v.alive;
+    if(f.tag) f.tag.style.display=v.gone?'none':'';
   }
   const k=Math.min(1,Math.max(0,dt)*14);
   for(const f of fighters){
