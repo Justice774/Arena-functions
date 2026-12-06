@@ -1265,7 +1265,7 @@ function makePeerRooms(){
       const ws=new WebSocket(url);
       let selfId=null, ownPresence={}, peerList=[], peerView=null, peerIndex=new Map(), peerInputs=new Map(), latestState=null, closed=false, joined=false, serverMode=false, selfIsOwner=role==='host';
       const resumeKey='arena.resume.'+roomId;
-      let resumeToken=null;
+      let resumeToken=null,lastInputSeq=-1,inputCounters={q:0,e:0,jump:0};
       try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
@@ -1280,6 +1280,8 @@ function makePeerRooms(){
           selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;
           if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
           if(msg.resumed)say('Соединение восстановлено: ты вернулся в прежний матч.');
+          lastInputSeq=Number.isSafeInteger(msg.lastInputSeq)?msg.lastInputSeq:-1;
+          inputCounters=msg.inputCounters&&typeof msg.inputCounters==='object'?msg.inputCounters:{q:0,e:0,jump:0};
           settle(true);
         }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
         else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
@@ -1306,6 +1308,8 @@ function makePeerRooms(){
         inputFrom(id){return peerInputs.get(id)||null;},
         latestState(){return latestState;},
         serverMode,
+        get lastInputSeq(){return lastInputSeq;},
+        get inputCounters(){return inputCounters;},
         isOwner(){return selfIsOwner;},
         startMatch(settings){
           if(!serverMode||!selfIsOwner||closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Недоступен запуск матча'));
@@ -1363,7 +1367,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),count:{q:0,e:0,j:0},seq:0,log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),count:{q:num(room.inputCounters?.q),e:num(room.inputCounters?.e),j:num(room.inputCounters?.jump)},seq:Math.max(0,Number.isSafeInteger(room.lastInputSeq)?room.lastInputSeq:0),log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
   send({nick:myNick(),kind:chosen,host:role==='host'});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=!net.isOwner;
