@@ -95,4 +95,29 @@ runTicks(guardState, 1, () => new Map([['blue-guard', { e: true }]]));
 assert.equal(blueGuard.shield, 1.3);
 assert.equal(blueGuard.boost, 1.3);
 
-console.log('PASS: server red/blue basic attacks, Q/E abilities, damage and cover blocking');
+
+const rootAttacker = createFighterState({ id: 'root', kind: 'root2', team: 1, descriptor });
+const rootTarget = createFighterState({ id: 'root-target', kind: 'exp', team: 2, descriptor });
+rootAttacker.x = -7; rootAttacker.z = -8; rootAttacker.face = 0;
+rootTarget.x = -7; rootTarget.z = -5.5; rootTarget.shield = 0;
+const rootState = createMatchState({ fighters: [rootAttacker, rootTarget], arena: openArena });
+runTicks(rootState, 1, () => new Map([['root', { fire: true }]]));
+assert.equal(rootState.effects[0].type, 'triangle');
+runTicks(rootState, 30);
+assert.ok(rootTarget.hp < rootTarget.maxHp,
+  'root2 triangle basic attack hits and damages along its forward lane');
+
+const squareAttacker = createFighterState({ id: 'square', kind: 'sq', team: 1, descriptor: { ...descriptor, m: 0.88 } });
+const squareTarget = createFighterState({ id: 'square-target', kind: 'sin', team: 2, descriptor });
+squareAttacker.x = -7; squareAttacker.z = -8; squareAttacker.face = 0;
+squareTarget.x = -7; squareTarget.z = -3; squareTarget.shield = 0;
+const squareState = createMatchState({ fighters: [squareAttacker, squareTarget], arena: openArena });
+runTicks(squareState, 1, () => new Map([['square', {
+  fire: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
+}]]));
+assert.equal(squareState.effects[0].type, 'zone');
+runTicks(squareState, 40);
+assert.ok(squareTarget.hp < squareTarget.maxHp,
+  'square basic attack resolves its delayed ground zone and damages inside it');
+
+console.log('PASS: server red/blue attacks and abilities plus root2/square basic attacks');
