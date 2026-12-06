@@ -3,6 +3,7 @@
 const { createArena, stepMovement } = require('./arena-simulation');
 const { stepLifecycle, applyDamage } = require('./arena-lifecycle');
 const { startBasicAttack, startAbility, stepCombatEffects } = require('./arena-combat');
+const { createBotContext, thinkBot } = require('./arena-bots');
 
 function createMatchState(options = {}) {
   const fighters = Array.isArray(options.fighters) ? options.fighters : [];
@@ -13,8 +14,13 @@ function createMatchState(options = {}) {
     }
     ids.add(fighter.id);
   }
-  return {
-    arena: options.arena || createArena(),
+  const arena = options.arena || createArena();
+  const difficulty = Math.max(0, Math.min(2,
+    Math.floor(Number.isFinite(options.difficulty) ? options.difficulty : 1)));
+  const botContext = createBotContext(arena);
+  const state = {
+    arena,
+    botContext,
     fighters,
     effects: [],
     elapsed: 0,
@@ -22,10 +28,16 @@ function createMatchState(options = {}) {
     mode: options.mode === 'time' ? 'time' : 'frags',
     timeLimit: Number.isFinite(options.timeLimit) ? Math.max(0, options.timeLimit) : 300,
     goal: Number.isFinite(options.goal) ? Math.max(1, Math.floor(options.goal)) : 7,
-    difficulty: Math.max(0, Math.min(2, Math.floor(Number.isFinite(options.difficulty) ? options.difficulty : 1))),
+    difficulty,
+    random: typeof options.random === 'function' ? options.random : Math.random,
     botInput: typeof options.botInput === 'function' ? options.botInput : null,
     finished: false
   };
+  if (!state.botInput) {
+    state.botInput = (fighter, roster, elapsed, dt) =>
+      thinkBot(fighter, roster, botContext, difficulty, dt, state.random);
+  }
+  return state;
 }
 
 function readInput(inputs, id) {
@@ -57,7 +69,7 @@ function simulateMatchTick(state, inputs, dt, tick) {
 
     stepLifecycle(fighter, dt);
     const input = fighter.bot
-      ? (state.botInput ? state.botInput(fighter, state.fighters, state.elapsed) : null)
+      ? (state.botInput ? state.botInput(fighter, state.fighters, state.elapsed, dt, state) : null)
       : readInput(inputs, fighter.id);
     const controls = input || { mx: 0, mz: 0, aiming: false, jump: false, fire: false };
     if (controls.aiming && controls.aim) {
@@ -69,7 +81,7 @@ function simulateMatchTick(state, inputs, dt, tick) {
     if (controls.fire && !(fighter.kind === 'exp' && controls.e && fighter.cde <= 0)) {
       startBasicAttack(fighter, controls.aim, state);
     }
-    if (controls.q) startAbility(fighter, 'q', controls.aim, state);
+    if (controls.q) startAbility(fighter, 'q', controls.qAim || controls.aim, state);
     if (controls.e) startAbility(fighter, 'e', controls.aim, state);
     if (fighter.dash) {
       for (const target of state.fighters) {
