@@ -186,6 +186,7 @@ wss.on('connection', ws => {
       if (ws !== room.host) return send(ws, { type:'error', message:'Только владелец комнаты может начать матч' });
       const matchId = room.game.startMatch(ws.clientId, msg.settings || {});
       if (!matchId) return send(ws, { type:'error', message:'Не удалось запустить матч' });
+      if (room.tickTimer) clearInterval(room.tickTimer);
       room.tickTimer = setInterval(() => {
         if (!rooms.has(room.id) || !room.game || !room.game.runtime) return;
         const result = room.game.advance(performance.now());
