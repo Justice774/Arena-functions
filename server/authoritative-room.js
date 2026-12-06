@@ -1,6 +1,8 @@
 'use strict';
 
 const DEFAULT_INPUT_TIMEOUT_MS = 250;
+const DEFAULT_MAX_INPUT_AGE_MS = 750;
+const DEFAULT_INPUT_FUTURE_SKEW_MS = 50;
 const DEFAULT_INPUT_RATE_PER_SECOND = 90;
 const DEFAULT_INPUT_BURST = 120;
 const DEFAULT_MAX_PLAYERS = 10;
@@ -104,10 +106,17 @@ class AuthoritativeRoom {
     const player = this.players.get(id);
     if (!player || !packet || !Number.isSafeInteger(packet.seq) || packet.seq < 0) return false;
     if (packet.seq <= player.lastSeq) return false;
+    const acceptedAt = finite(nowMs, 0);
+    // The client echoes the server timestamp from its latest snapshot. This lets
+    // us reject queued controls after a long network stall instead of treating
+    // an old Q/E/jump press as a fresh action when TCP finally drains.
+    if (packet.serverTime !== undefined &&
+        (!Number.isFinite(packet.serverTime) ||
+         packet.serverTime > acceptedAt + DEFAULT_INPUT_FUTURE_SKEW_MS ||
+         acceptedAt - packet.serverTime > DEFAULT_MAX_INPUT_AGE_MS)) return false;
+
     const input = sanitizeInput(packet);
     if (!input) return false;
-
-    const acceptedAt = finite(nowMs, 0);
     if (player.inputTokenAt === null) {
       player.inputTokenAt = acceptedAt;
     } else {
