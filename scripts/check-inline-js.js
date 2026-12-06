@@ -163,13 +163,12 @@ assert.strictEqual(enemySandbox.__enemyHelpers.enemies(red),firstEnemyList,'enem
 blue.alive=false;dead.alive=true;
 assert.deepEqual(Array.from(enemySandbox.__enemyHelpers.enemies(red)),[dead],'reused enemy cache refreshes alive state');
 assert.notStrictEqual(enemySandbox.__enemyHelpers.enemies(blue),firstEnemyList,'different owners do not share a mutable enemy list');
-assert.match(gameScript,/f\\.hpBar=f\\.tag\\.querySelector\\('i'\\)/,'fighter HP bar DOM node is cached on creation');
-assert.match(gameScript,/const bar=f\\.hpBar;/,'render loop uses cached HP bar instead of querying the DOM every frame');
-
-assert.match(gameScript,/dx\\*dx\\+dz\\*dz>e\\.width\\*e\\.width/,'sprout collision uses squared distance');
-assert.match(gameScript,/dx\\*dx\\+dz\\*dz>\\(radius\\+\\.4\\)\\*\\(radius\\+\\.4\\)/,'growth field collision uses squared distance');
-assert.match(gameScript,/closestSq=Infinity[\\s\\S]*?closestSq<=\\.3025/,'sinusoidal whip uses squared distance for point proximity');
-assert.match(gameScript,/d2<inner\\*inner\\|\\|d2>outer\\*outer/,'ring collision uses squared radial bounds');
+assert.ok(gameScript.includes("f.hpBar=f.tag.querySelector('i')"),'fighter HP bar DOM node is cached on creation');
+assert.ok(gameScript.includes('const bar=f.hpBar;'),'render loop uses cached HP bar instead of querying the DOM every frame');
+assert.ok(gameScript.includes('dx*dx+dz*dz>e.width*e.width'),'sprout collision uses squared distance');
+assert.ok(gameScript.includes('dx*dx+dz*dz>(radius+.4)*(radius+.4)'),'growth field collision uses squared distance');
+assert.ok(gameScript.includes('closestSq=Infinity')&&gameScript.includes('closestSq<=.3025'),'sinusoidal whip uses squared distance for point proximity');
+assert.ok(gameScript.includes('d2<inner*inner||d2>outer*outer'),'ring collision uses squared radial bounds');
 console.log('PASS: hot-path enemy lists and fighter HUD references are reused safely');
 
 assert.match(gameScript,/const raw=Math\.hypot\(o\.x-f\.x,o\.z-f\.z\)\+o\.hp\*\.03;[\s\S]*?if\(raw>=best\) continue;[\s\S]*?const score=raw\+\(sees\(f,o\)\?0:8\)/,'bot target selection skips line-of-sight checks for candidates that cannot win');
