@@ -120,4 +120,42 @@ runTicks(squareState, 40);
 assert.ok(squareTarget.hp < squareTarget.maxHp,
   'square basic attack resolves its delayed ground zone and damages inside it');
 
-console.log('PASS: server red/blue attacks and abilities plus root2/square basic attacks');
+
+const rootQ = createFighterState({ id: 'root-q', kind: 'root2', team: 1, descriptor });
+const cageTarget = createFighterState({ id: 'cage-target', kind: 'sin', team: 2, descriptor });
+rootQ.x = -7; rootQ.z = -8;
+cageTarget.x = -7; cageTarget.z = -3; cageTarget.shield = 0;
+const cageState = createMatchState({ fighters: [rootQ, cageTarget], arena: openArena });
+runTicks(cageState, 1, () => new Map([['root-q', {
+  q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
+}]]));
+assert.equal(cageState.effects[0].type, 'cage');
+runTicks(cageState, 75);
+assert.ok(cageTarget.hp < cageTarget.maxHp,
+  'root2 Q cage holds and damages enemies at its cast point');
+
+const rootE = createFighterState({ id: 'root-e', kind: 'root2', team: 1, descriptor });
+const rootEState = createMatchState({ fighters: [rootE], arena: openArena });
+runTicks(rootEState, 1, () => new Map([['root-e', { e: true }]]));
+assert.equal(rootE.squared, 2, 'root2 E primes two empowered triangle attacks');
+
+const squareQ = createFighterState({ id: 'square-q', kind: 'sq', team: 1, descriptor });
+const leapTarget = createFighterState({ id: 'leap-target', kind: 'sin', team: 2, descriptor });
+squareQ.x = -7; squareQ.z = -8;
+leapTarget.x = -7; leapTarget.z = -3; leapTarget.shield = 0;
+const leapState = createMatchState({ fighters: [squareQ, leapTarget], arena: openArena });
+runTicks(leapState, 1, () => new Map([['square-q', {
+  q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
+}]]));
+assert.ok(squareQ.leap, 'square Q begins a server-owned leap trajectory');
+runTicks(leapState, 60);
+assert.equal(squareQ.leap, null, 'square Q completes its fixed-duration leap');
+assert.ok(leapTarget.hp < leapTarget.maxHp,
+  'square Q landing applies radial server damage');
+
+const squareE = createFighterState({ id: 'square-e', kind: 'sq', team: 1, descriptor });
+const squareEState = createMatchState({ fighters: [squareE], arena: openArena });
+runTicks(squareEState, 1, () => new Map([['square-e', { e: true }]]));
+assert.equal(squareE.guard, 2.5, 'square E applies the damage-reduction guard');
+
+console.log('PASS: server red/blue and root2/square attacks and abilities');
