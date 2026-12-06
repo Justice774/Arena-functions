@@ -87,6 +87,27 @@ for (let seq = 160; seq <= 189; seq++) {
 assert.equal(rateLimited.players.get('p').lastSeq, 189);
 rateLimited.stop();
 
+const freshness = new AuthoritativeRoom({
+  roomId: 'arena-freshness',
+  initialState: {},
+  simulateTick() {}
+});
+assert.equal(freshness.addPlayer('p'), true);
+assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 0 }, 751), false,
+  'a control packet queued for more than 750ms is rejected');
+assert.equal(freshness.players.get('p').lastSeq, -1,
+  'a stale packet cannot advance the acknowledged sequence');
+assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 1001 }, 1000), false,
+  'a client cannot claim a snapshot timestamp from the future');
+assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 250 }, 1000), true,
+  'a packet at the 750ms freshness boundary is accepted');
+assert.equal(freshness.submitInput('p', { seq: 2, q: 1, serverTime: 250 }, 1001), false,
+  'an expired ability edge is rejected instead of firing after a network stall');
+assert.equal(freshness.players.get('p').lastSeq, 1);
+assert.equal(freshness.submitInput('p', { seq: 2, mx: 0.5, serverTime: 900 }, 1001), true,
+  'input resumes after the client receives a fresh server snapshot');
+freshness.stop();
+
 const staleEdgeResults = [];
 const staleEdges = new AuthoritativeRoom({
   roomId: 'arena-stale',
