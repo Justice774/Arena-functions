@@ -2,6 +2,7 @@
 
 const { createArena, stepMovement } = require('./arena-simulation');
 const { stepLifecycle } = require('./arena-lifecycle');
+const { startBasicAttack, stepCombatEffects } = require('./arena-combat');
 
 function createMatchState(options = {}) {
   const fighters = Array.isArray(options.fighters) ? options.fighters : [];
@@ -15,6 +16,7 @@ function createMatchState(options = {}) {
   return {
     arena: options.arena || createArena(),
     fighters,
+    effects: [],
     elapsed: 0,
     tick: 0,
     mode: options.mode === 'time' ? 'time' : 'frags',
@@ -57,11 +59,17 @@ function simulateMatchTick(state, inputs, dt, tick) {
     const input = fighter.bot
       ? (state.botInput ? state.botInput(fighter, state.fighters, state.elapsed) : null)
       : readInput(inputs, fighter.id);
-    stepMovement(fighter, input || {
-      mx: 0, mz: 0, aiming: false, jump: false
-    }, dt, state.arena);
+    const controls = input || { mx: 0, mz: 0, aiming: false, jump: false, fire: false };
+    if (controls.aiming && controls.aim) {
+      fighter.face = Math.atan2(controls.aim.x - fighter.x, controls.aim.z - fighter.z);
+    } else if (Math.hypot(controls.mx || 0, controls.mz || 0) > 0.1) {
+      fighter.face = Math.atan2(controls.mx, controls.mz);
+    }
+    if (controls.fire) startBasicAttack(fighter, controls.aim, state);
+    stepMovement(fighter, controls, dt, state.arena);
   }
 
+  stepCombatEffects(state, dt);
   return state;
 }
 
