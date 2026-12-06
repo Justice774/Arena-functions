@@ -223,6 +223,18 @@ class MatchRoom {
   reachablePoint(fighter, maxDistance) {
     const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
     const length = Math.hypot(dx, dz) || 1;
+    for (let distance = Math.min(length, maxDistance); distance > 0; distance -= 0.4) {
+      const x = Math.max(-ARENA_HALF_SIZE + 1, Math.min(ARENA_HALF_SIZE - 1, fighter.x + dx / length * distance));
+      const z = Math.max(-ARENA_HALF_SIZE + 1, Math.min(ARENA_HALF_SIZE - 1, fighter.z + dz / length * distance));
+      const y = groundAt(x, z, 0.55, 20, this.blocks);
+      if (!blocked(x, z, y, 0.55, this.blocks, this.walls) && y <= fighter.y + 3.3) return { x, y, z };
+    }
+    return null;
+  }
+
+  reachablePointBeforeBarrier(fighter, maxDistance) {
+    const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
+    const length = Math.hypot(dx, dz) || 1;
     const limit = Math.min(length, maxDistance);
     const start = { x: fighter.x, y: fighter.y + 0.55, z: fighter.z };
     let reachable = null;
@@ -606,7 +618,7 @@ class MatchRoom {
         const point = this.reachablePoint(fighter, 13) || { x: fighter.x, y: fighter.y, z: fighter.z };
         fighter.leap = { x0: fighter.x, y0: fighter.y, z0: fighter.z, x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8 };
       } else if (fighter.kind === 'exp') {
-        const point = this.reachablePoint(fighter, 10);
+        const point = this.reachablePointBeforeBarrier(fighter, 10);
         if (point) this.fields.push({ id: ++this.fieldSeq, owner: fighter.id,
           x: point.x, y: point.y, z: point.z, t: 0, duration: 3,
           nextTick: 0.8, tickIndex: 0, startRadius: 0.9, maxRadius: 3 });
