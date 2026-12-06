@@ -55,6 +55,36 @@ room.advance(68);
 assert.equal(room.removePlayer('guest'), true);
 assert.equal(room.stopped, true, 'empty room shuts down its server runtime');
 
+
+const tenPlayerRoom = new ArenaRoom({ id: 'arena-ten' });
+for (let i = 0; i < MAX_ROOM_PLAYERS; i++) {
+  assert.equal(tenPlayerRoom.addPlayer('human-' + i, {
+    nick: 'P' + i, kind: Object.keys(require('../server/arena-kinds').KINDS)[i % 7]
+  }), true);
+}
+const tenMatchId = tenPlayerRoom.startMatch('human-0', { mode: 'frags', bots: [] });
+assert.ok(tenMatchId);
+assert.equal(tenPlayerRoom.match.fighters.length, 10);
+assert.equal(tenPlayerRoom.runtime.players.size, 10);
+tenPlayerRoom.advance(0);
+for (let frame = 1; frame <= 60; frame++) {
+  const now = frame * 16;
+  for (let i = 0; i < 10; i++) {
+    tenPlayerRoom.submitInput('human-' + i, {
+      seq: frame, mx: i % 2 ? -1 : 1, mz: 0, aiming: false,
+      fire: false, aim: { x: 0, y: 0, z: 0 }, q: 0, e: 0, jump: 0
+    }, now);
+  }
+  tenPlayerRoom.advance(now);
+}
+assert.ok(tenPlayerRoom.match.tick >= 55,
+  'ten connected players advance through near-sixty authoritative simulation ticks');
+const tenSnapshot = tenPlayerRoom.snapshot(1000);
+assert.equal(tenSnapshot.players.length, 10);
+assert.ok(JSON.stringify(tenSnapshot).length < 16000,
+  'ten-player snapshot stays below the server message budget');
+tenPlayerRoom.stop();
+
 const capacity = new ArenaRoom({ id: 'arena-cap10' });
 for (let i = 0; i < MAX_ROOM_PLAYERS; i++) {
   assert.equal(capacity.addPlayer('p' + i), true);
