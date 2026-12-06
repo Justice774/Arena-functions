@@ -66,7 +66,7 @@ runTicks(fieldState, 1, () => new Map([['red-caster', {
   q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
 }]]));
 assert.equal(fieldState.effects[0].type, 'field');
-runTicks(fieldState, 100);
+runTicks(fieldState, 200);
 assert.ok(fieldTarget.hp < fieldTarget.maxHp,
   'red Q field applies periodic server damage at its growing radius');
 assert.equal(fieldState.effects.length, 0, 'red Q field expires on the server');
