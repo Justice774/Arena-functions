@@ -172,3 +172,14 @@ test('combat snapshot publishes enough geometry to render red and blue telegraph
   assert.ok(Number.isFinite(snapshot.whips[0].angle));
   assert.equal(snapshot.fighters.find(f => f.id === red.id).surge, 0);
 });
+
+test('red E activation suppresses a simultaneous basic attack regardless of action order', () => {
+  const room = new MatchRoom({ id: 'red-surge-action-order' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp' });
+  room.start(); red.shield = 0;
+  room.submitInput(red.id, input(1, { actions: [{ seq: 1, type: 'attack' }, { seq: 2, type: 'skillE' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(red.surge > 0, true);
+  assert.equal(room.projectiles.length, 0);
+  assert.equal(red.cooldowns.attack, 0, 'suppressed attack must not consume its cooldown');
+});
