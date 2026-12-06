@@ -83,7 +83,7 @@ async function connect(port) {
 (async () => {
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(port) },
+    env: { ...process.env, PORT: String(port), ARENA_RECONNECT_GRACE_MS: '500' },
     stdio: 'ignore'
   });
   const sockets = [];
@@ -110,7 +110,7 @@ async function connect(port) {
       send(ws, { type: 'join', room, role: 'client', authoritative: true });
       const joined = await welcome;
       assert.equal(joined.authoritative, true);
-      extras.push({ ws, id: joined.id });
+      extras.push({ ws, id: joined.id, resumeToken: joined.resumeToken });
     }
     const overflow = await connect(port); sockets.push(overflow);
     const fullRoomError = waitFor(overflow, m => m.type === 'error');
@@ -183,6 +183,39 @@ async function connect(port) {
     assert.ok(later.snapshot.tick > first.snapshot.tick);
     assert.equal(later.snapshot.state.forged, undefined,
       'client state packets cannot overwrite authoritative server state');
+
+    // A dropped participant can resume the same server-side fighter during the grace window.
+    const dropped = extras[0];
+    dropped.ws.close();
+    await delay(60);
+    const restored = await connect(port); sockets.push(restored);
+    const restoredWelcome = waitFor(restored, m => m.type === 'welcome');
+    send(restored, { type: 'join', room, role: 'client', authoritative: true, resumeToken: dropped.resumeToken });
+    const restoredInfo = await restoredWelcome;
+    assert.equal(restoredInfo.resumed, true);
+    assert.equal(restoredInfo.id, dropped.id, 'resume keeps the original server player id');
+    assert.equal(restoredInfo.lastInputSeq, 1, 'resume returns the input sequence acknowledgement');
+    assert.equal(restoredInfo.inputCounters.q, 0, 'resume restores ability edge counters');
+    const resumedState = await waitFor(restored, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.players.some(p => p.id === dropped.id && p.lastInputSeq === 1));
+    assert.equal(resumedState.snapshot.state.fighters.filter(f => f.clientId === dropped.id).length, 1,
+      'resume does not create a duplicate fighter');
+    send(restored, { type: 'input', input: { seq: 2, mx: 0.3, mz: 0, q: 0, e: 0, jump: 0 } });
+    const resumedInput = await waitFor(restored, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.players.find(p => p.id === dropped.id && p.lastInputSeq === 2));
+    assert.ok(resumedInput.snapshot.tick > resumedState.snapshot.tick,
+      'resumed player can control the original fighter');
+
+    // Explicitly leaving invalidates the session; an expired reservation cannot be reclaimed.
+    const expiring = extras[1];
+    expiring.ws.close();
+    await delay(650);
+    const expiredSocket = await connect(port); sockets.push(expiredSocket);
+    const expiredError = waitFor(expiredSocket, m => m.type === 'error');
+    send(expiredSocket, { type: 'join', room, role: 'client', authoritative: true, resumeToken: expiring.resumeToken });
+    assert.match((await expiredError).message, /истекло|недействителен/,
+      'an expired reconnect token cannot restore a removed player');
 
     const ownerChanged = waitFor(guest, m => m.type === 'owner_changed');
     host.close();
