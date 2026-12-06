@@ -212,3 +212,16 @@ test('red sprout projectile is stopped by an enemy wall', () => {
   assert.equal(target.hp, target.maxHp);
   assert.ok(room.events.some(event => event.type === 'barrier_add'));
 });
+
+test('each sin Q wave hits only the first fighter in its direction', () => {
+  const room = new MatchRoom({ id: 'blue-q-first-target' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const first = room.addPlayer({ id: 'first', kind: 'root2', x: 0, z: 2 });
+  const second = room.addPlayer({ id: 'second', kind: 'sq', x: 0, z: 3.2 });
+  room.start(); blue.shield = 0; first.shield = 0; second.shield = 0;
+  first.y = blue.y; second.y = blue.y;
+  room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  step(room, 100, 110);
+  assert.ok(first.hp < first.maxHp);
+  assert.equal(second.hp, second.maxHp);
+});
