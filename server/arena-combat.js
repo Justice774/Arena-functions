@@ -73,7 +73,7 @@ function startBasicAttack(fighter, aim, state) {
     state.effects.push({
       type: 'sprout', owner: fighter, t: 0,
       x: fighter.x, y: fighter.y, z: fighter.z, angle: fighter.face,
-      distance: 0.6, totalDistance: 0.6, maxDistance: 10, width: 0.72,
+      distance: 0.6, totalDistance: 0.6, maxDistance: 10, width: Gameplay.RED_SPROUT_HIT_RADIUS,
       hit: false
     });
     return true;
@@ -443,7 +443,7 @@ function stepWhip(effect, state) {
           targetAlong = i;
         }
       }
-      if (closestSq <= 0.3025 && targetAlong < along) {
+      if (closestSq <= Gameplay.SIN_WHIP_HIT_RADIUS ** 2 && targetAlong < along) {
         first = target;
         along = targetAlong;
       }

@@ -491,19 +491,20 @@ function whip(f){
     points.push(new THREE.Vector3(point.x,point.y,point.z));previous=point;
   }
   if(points.length<2) return;
-  const geometry=new THREE.BufferGeometry().setFromPoints(points);
-  const material=new THREE.LineBasicMaterial({color:f.d.color,transparent:true,opacity:.95});
-  const mesh=new THREE.Line(geometry,material);scene.add(mesh);
+  const curve=new THREE.CatmullRomCurve3(points);
+  const geometry=new THREE.TubeGeometry(curve,Math.max(12,points.length*2),.12,6,false);
+  const material=new THREE.MeshBasicMaterial({color:f.d.color,transparent:true,opacity:.95});
+  const mesh=new THREE.Mesh(geometry,material);scene.add(mesh);
   effects.push({type:'whip',m:mesh,t:0,owner:f,x:f.x,y:f.y,z:f.z,a:f.face,crest,points,hit:false,duration:GAMEPLAY.SIN_WHIP_WINDUP});
 }
 function sprout(f){
-  const geometry=new THREE.SphereGeometry(.34,12,10);
+  const geometry=new THREE.SphereGeometry(.38,12,10);
   const material=new THREE.MeshBasicMaterial({color:0xff7777});
   const mesh=new THREE.Mesh(geometry,material);
-  const glow=new THREE.Mesh(new THREE.SphereGeometry(.58,10,8),new THREE.MeshBasicMaterial({color:0xff3333,transparent:true,opacity:.2,depthWrite:false}));
+  const glow=new THREE.Mesh(new THREE.SphereGeometry(.72,10,8),new THREE.MeshBasicMaterial({color:0xff3333,transparent:true,opacity:.2,depthWrite:false}));
   mesh.add(glow);scene.add(mesh);
   effects.push({type:'sprout',m:mesh,t:0,owner:f,x:f.x,y:f.y,z:f.z,a:f.face,
-    distance:.6,totalDistance:.6,speed:5,maxSpeed:14,max:10,width:.72,hit:false});
+    distance:.6,totalDistance:.6,speed:5,maxSpeed:14,max:10,width:GAMEPLAY.RED_SPROUT_HIT_RADIUS,hit:false});
 }
 function reachableBeforeWall(f,aim,max){
   const dx=aim.x-f.x,dz=aim.z-f.z,len=Math.hypot(dx,dz)||1,limit=Math.min(len,max);
@@ -1064,7 +1065,7 @@ function updateEffects(dt){
               const p=e.points[j],dx=target.x-p.x,dz=target.z-p.z,d2=dx*dx+dz*dz;
               if(d2<closestSq){closestSq=d2;targetAlong=j;}
             }
-            if(closestSq<=.3025&&targetAlong<along){first=target;along=targetAlong;}
+            if(closestSq<=GAMEPLAY.SIN_WHIP_HIT_RADIUS*GAMEPLAY.SIN_WHIP_HIT_RADIUS&&targetAlong<along){first=target;along=targetAlong;}
           }
           if(first) hurt(first,GAMEPLAY.sinWhipDamage(e.crest),e.owner,e.crest?'гребень синусоиды':'хлыст-синусоида');
           e.hit=true;
