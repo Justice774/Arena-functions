@@ -153,7 +153,7 @@ console.log('PASS: bot path completion does not stall or revert to blocked strai
 
 // Bot navigation must use the same vertical wall clearance as fighter collision.
 const navStart=gameScript.indexOf('function navHeight(');
-const navEnd=gameScript.indexOf('function findPath(',navStart);
+const navEnd=gameScript.indexOf('// можно ли дойти',navStart);
 if(navStart<0||navEnd<=navStart) throw new Error('Could not isolate bot navigation height helper');
 const navSandbox={ARENA:24,NAV:48,walls:[],blocks:[{x0:-2,x1:2,z0:-2,z1:2,h:1}],FIGHTER_HEIGHT:1.9,
   clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
@@ -168,7 +168,13 @@ assert.equal(navSandbox.navHeight(0,0),1,'bots can navigate under a raised wall 
 navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
 assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a wall intersecting their body');
 assert.equal(navSandbox.navHeight(0,0.9),99,'bots cannot route through the wall thickness');
-console.log('PASS: bot navigation respects raised-wall vertical clearance');
+const pathBuffer=navSandbox.NAV_QUEUE;
+const route=navSandbox.findPath({x:-5,y:0,z:0},{x:5,y:0,z:0});
+assert.ok(Array.isArray(route)&&route.length>0,'bot pathfinder returns a route');
+assert.ok(route.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isFinite(p.h)),'bot route waypoints remain finite');
+navSandbox.findPath({x:-5,y:0,z:0},{x:5,y:0,z:0});
+assert.strictEqual(navSandbox.NAV_QUEUE,pathBuffer,'pathfinding reuses its preallocated queue buffer');
+console.log('PASS: bot navigation respects raised-wall vertical clearance and reuses pathfinding buffers');
 
 // Temporary invincibility walls must not be spawned inside cover or on top of another wall.
 const wallFnStart=gameScript.indexOf('function invWallPlacement(');
