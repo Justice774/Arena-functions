@@ -25,7 +25,7 @@ if (start < 0 || end <= start) throw new Error('Could not isolate arena geometry
 const sandbox = { blocks: [], walls: [], ARENA: 24, clamp: (v,a,b) => Math.max(a,Math.min(b,v)) };
 vm.runInNewContext(
   gameScript.slice(start, end) +
-  '\nglobalThis.__wallGeometry = { blocked, solidAt, wallBlocksSegment, solidBlocksSegment };',
+  '\nglobalThis.__wallGeometry = { blocked, sweepMove, solidAt, wallBlocksSegment, solidBlocksSegment };',
   sandbox,
   { filename: 'public/index.html:wall-geometry' }
 );
