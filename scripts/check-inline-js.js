@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync('public/index.html', 'utf8');
 const gameplay = require('../public/arena-gameplay.js');
 const arenaGeometry = require('../public/arena-geometry.js');
+const arenaWorld = require('../public/arena-world.js');
 const serverScript = fs.readFileSync('server.js', 'utf8');
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs))
@@ -22,6 +23,13 @@ if (!gameScript) throw new Error('Could not locate arena gameplay helpers');
 
 const sandbox = { blocks: [], walls: [], ARENA: 24, FIGHTER_HEIGHT: 1.9, clamp: (v,a,b) => Math.max(a,Math.min(b,v)) };
 const geometry = arenaGeometry.create(sandbox);
+
+const worldBlocks = arenaWorld.createBlocks(24);
+assert.equal(worldBlocks.length, 16, 'shared arena layout preserves all 16 static cover blocks');
+assert.ok(worldBlocks.some(b => b.x0 < 0 && b.x1 > 0 && b.z0 < 0 && b.z1 > 0 && b.h === 2.4), 'shared world contains the central raised cover');
+assert.ok(worldBlocks.slice(-4).every(b => b.color === 0x2a3260), 'the four boundary blocks retain their distinct material color');
+assert.throws(() => arenaWorld.createBlocks(0), RangeError, 'invalid arena sizes are rejected');
+assert.ok(html.includes('window.ArenaWorld.createBlocks(ARENA)'), 'browser builds rendered cover from the shared server-readable world definition');
 
 const hurtStart = gameScript.indexOf('function hurt(');
 const hurtEnd = gameScript.indexOf('function feed(', hurtStart);
