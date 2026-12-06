@@ -36,7 +36,7 @@ assert.equal(room.submitInput('owner', input, 0), true);
 assert.equal(room.submitInput('owner', { ...input, seq: 0 }, 1), false,
   'duplicate input sequence is rejected by room runtime');
 room.advance(0);
-const advanced = room.advance(17);
+const advanced = room.advance(51);
 assert.ok(advanced.steps >= 1);
 assert.ok(advanced.snapshot);
 assert.equal(advanced.snapshot.state.matchId, matchId);
@@ -45,7 +45,7 @@ assert.equal(advanced.snapshot.players.length, 2);
 assert.equal(room.removePlayer('owner'), true);
 assert.equal(room.ownerId, 'guest', 'ownership transfers without making a player the simulation host');
 assert.ok(room.runtime, 'match runtime survives the original owner disconnecting');
-room.advance(34);
+room.advance(68);
 assert.equal(room.removePlayer('guest'), true);
 assert.equal(room.stopped, true, 'empty room shuts down its server runtime');
 
