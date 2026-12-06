@@ -239,7 +239,10 @@ wss.on('connection', ws => {
       }
       if (room.authoritative && !room.host && room.game.ownerId === ws.clientId) room.host = ws;
       if (room.host === ws) ws.presence = { ...ws.presence, host: true };
+      const runtimePlayer = room.authoritative && room.game.runtime ? room.game.runtime.players.get(ws.clientId) : null;
       send(ws, { type:'welcome', id:ws.clientId, resumeToken:ws.resumeToken, resumed,
+        lastInputSeq:runtimePlayer ? runtimePlayer.lastSeq : -1,
+        inputCounters:runtimePlayer ? { q:runtimePlayer.lastQ, e:runtimePlayer.lastE, jump:runtimePlayer.lastJump } : { q:0, e:0, jump:0 },
         peers:snapshot(room), authoritative:room.authoritative===true });
       broadcastPeers(room);
       return;
