@@ -736,10 +736,13 @@ class MatchRoom {
       actions.push(...legacyEdges);
       const acceptedActions = [];
       const rules = classRules(fighter.kind);
+      const redSurgeRequested = fighter.kind === 'exp' && fighter.cooldowns.skillE <= 0 &&
+        actions.some(action => action.type === 'skillE');
       for (const action of actions) {
         if ((fighter.dash || fighter.leap) && action.type !== 'jump') continue;
         if (action.type === 'attack') {
-          if (fighter.cooldowns.attack > 0) continue;
+          if (fighter.cooldowns.attack > 0 || (fighter.kind === 'exp' &&
+              (fighter.surge > 0 || fighter.overheat > 0 || redSurgeRequested))) continue;
           fighter.cooldowns.attack = fighter.kind === 'exp' ? 0.9 : fighter.kind === 'sin' ? 0.7 : rules.attackCooldown;
         } else if (action.type === 'skillQ') {
           if (fighter.cooldowns.skillQ > 0) continue;
