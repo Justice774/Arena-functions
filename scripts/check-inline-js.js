@@ -194,3 +194,23 @@ assert.ok(wallSandbox.invWallPlacement(wallOwner),'fighters outside the wall cle
 wallSandbox.fighters=[wallOwner,{x:0,y:0,z:2.4,alive:false}];
 assert.ok(wallSandbox.invWallPlacement(wallOwner),'dead fighters do not block placement');
 console.log('PASS: temporary wall placement avoids cover, overlapping walls, arena bounds, and living fighters');
+
+// An invalid wall placement must not send a network action or consume cooldown.
+const skillStart=gameScript.indexOf('function skillE(');
+const skillEnd=gameScript.indexOf('/* ---------- Боты ---------- */',skillStart);
+if(skillStart<0||skillEnd<=skillStart) throw new Error('Could not isolate skillE');
+let wallNetActions=0;
+const skillSandbox={
+  invWallPlacement:()=>null,
+  netAction:()=>{wallNetActions++;},
+  GAMEPLAY:{RED_SURGE_DURATION:1.6,RED_OVERHEAT_DURATION:3},
+  fighters:[],walls:[],scene:{add:()=>{}},
+  THREE:{Mesh:class{},BoxGeometry:class{}},
+  mat:()=>({})
+};
+vm.runInNewContext(gameScript.slice(skillStart,skillEnd),skillSandbox,{filename:'public/index.html:skillE'});
+const blockedWallUser={kind:'inv',face:0,x:0,y:0,z:0,alive:true,cde:0,leap:null,dash:null,d:{e:[0,5],color:0xffffff}};
+skillSandbox.skillE(blockedWallUser,{x:0,y:0,z:1});
+assert.equal(blockedWallUser.cde,0,'invalid wall placement must preserve the skill cooldown');
+assert.equal(wallNetActions,0,'invalid wall placement must not emit a network action');
+console.log('PASS: rejected 1/x wall placement does not consume cooldown or emit a network action');
