@@ -47,7 +47,13 @@ function snapshot(room) {
 }
 function broadcastPeers(room) {
   const peers = snapshot(room);
-  for (const client of room.clients) send(client, { type: 'peers', peers });
+  const message = JSON.stringify({ type: 'peers', peers });
+  for (const client of room.clients) {
+    if (client.readyState !== WebSocket.OPEN) continue;
+    // Presence is replaceable too: do not let an old roster queue block live inputs.
+    if (client.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
+    client.send(message);
+  }
 }
 function schedulePeerBroadcast(room) {
   if (room.broadcastTimer) return;
