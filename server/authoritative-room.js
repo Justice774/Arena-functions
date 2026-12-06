@@ -112,14 +112,14 @@ class AuthoritativeRoom {
     for (const player of this.players.values()) {
       const fresh = nowMs - player.lastInputAt <= this.inputTimeoutMs;
       const source = fresh ? player.input : neutralInput();
-      const q = source.q > player.lastQ;
-      const e = source.e > player.lastE;
-      const jump = source.jump > player.lastJump;
-      if (fresh) {
-        player.lastQ = Math.max(player.lastQ, source.q);
-        player.lastE = Math.max(player.lastE, source.e);
-        player.lastJump = Math.max(player.lastJump, source.jump);
-      }
+      // Consume edge counters even when the packet has gone stale. Otherwise
+      // an old Q/E/jump press could fire much later when the player reconnects.
+      const q = fresh && source.q > player.lastQ;
+      const e = fresh && source.e > player.lastE;
+      const jump = fresh && source.jump > player.lastJump;
+      player.lastQ = Math.max(player.lastQ, player.input.q);
+      player.lastE = Math.max(player.lastE, player.input.e);
+      player.lastJump = Math.max(player.lastJump, player.input.jump);
       inputs.set(player.id, {
         mx: source.mx, mz: source.mz, aiming: source.aiming,
         fire: source.fire, aim: { ...source.aim }, q, e, jump
