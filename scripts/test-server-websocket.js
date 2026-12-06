@@ -1,0 +1,155 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
+const http = require('node:http');
+const WebSocket = require('ws');
+const path = require('node:path');
+
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+function waitFor(ws, predicate, timeoutMs = 4000) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('timed out waiting for WebSocket message'));
+    }, timeoutMs);
+    const onMessage = raw => {
+      let msg;
+      try { msg = JSON.parse(raw.toString()); } catch { return; }
+      if (!predicate(msg)) return;
+      cleanup();
+      resolve(msg);
+    };
+    const onClose = () => {
+      cleanup();
+      reject(new Error('WebSocket closed before expected message'));
+    };
+    function cleanup() {
+      clearTimeout(timer);
+      ws.off('message', onMessage);
+      ws.off('close', onClose);
+    }
+    ws.on('message', onMessage);
+    ws.on('close', onClose);
+  });
+}
+function send(ws, value) {
+  if (ws.readyState !== WebSocket.OPEN) throw new Error('test WebSocket is not open');
+  ws.send(JSON.stringify(value));
+}
+async function freePort() {
+  const server = net.createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+async function waitHttp(port, child) {
+  const until = Date.now() + 5000;
+  while (Date.now() < until) {
+    if (child.exitCode !== null) throw new Error('server process exited early: ' + child.exitCode);
+    try {
+      await new Promise((resolve, reject) => {
+        const req = http.get({ hostname: '127.0.0.1', port, path: '/' }, res => {
+          res.resume();
+          res.statusCode === 200 ? resolve() : reject(new Error('HTTP ' + res.statusCode));
+        });
+        req.setTimeout(500, () => req.destroy(new Error('HTTP probe timeout')));
+        req.on('error', reject);
+      });
+      return;
+    } catch { await delay(50); }
+  }
+  throw new Error('server did not become ready');
+}
+async function connect(port) {
+  const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws');
+  await new Promise((resolve, reject) => {
+    ws.once('open', resolve);
+    ws.once('error', reject);
+  });
+  return ws;
+}
+
+(async () => {
+  const port = await freePort();
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: 'ignore'
+  });
+  const sockets = [];
+  try {
+    await waitHttp(port, child);
+    const host = await connect(port); sockets.push(host);
+    const room = 'arena-' + Math.random().toString(36).slice(2, 7).padEnd(5, 'a').slice(0, 5);
+    const hostWelcome = waitFor(host, m => m.type === 'welcome');
+    send(host, { type: 'join', room, role: 'host', authoritative: true });
+    const h = await hostWelcome;
+    assert.equal(h.authoritative, true);
+
+    const guest = await connect(port); sockets.push(guest);
+    const guestWelcome = waitFor(guest, m => m.type === 'welcome');
+    send(guest, { type: 'join', room, role: 'client', authoritative: true });
+    const g = await guestWelcome;
+    assert.equal(g.authoritative, true);
+
+    send(host, { type: 'presence', presence: { nick: 'Host', kind: 'exp' } });
+    send(guest, { type: 'presence', presence: { nick: 'Guest', kind: 'sin' } });
+
+    const firstSnapshot = waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId);
+    send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 5, bots: [] } });
+    const first = await firstSnapshot;
+    const matchId = first.snapshot.state.matchId;
+    assert.equal(first.snapshot.state.fighters.length, 2,
+      'server creates both human fighters without a browser host simulation');
+
+    // A client-supplied world snapshot is ignored; the server keeps ticking its own state.
+    send(host, { type: 'state', state: { forged: true, fighters: [], tick: 999999 } });
+    const later = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.tick > first.snapshot.tick);
+    assert.ok(later.snapshot.tick > first.snapshot.tick);
+    assert.equal(later.snapshot.state.forged, undefined,
+      'client state packets cannot overwrite authoritative server state');
+
+    const ownerChanged = waitFor(guest, m => m.type === 'owner_changed');
+    host.close();
+    const ownership = await ownerChanged;
+    assert.equal(ownership.ownerId, g.id,
+      'room ownership transfers when the original creator disconnects');
+
+    const afterOwnerExit = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.tick > later.snapshot.tick);
+    assert.ok(afterOwnerExit.snapshot.tick > later.snapshot.tick,
+      'server simulation continues after the original owner disconnects');
+
+    const rematchSnapshot = waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId &&
+      m.snapshot.state.matchId !== matchId);
+    send(guest, { type: 'start_match', settings: { mode: 'time', timeLimit: 0.05, bots: [] } });
+    const rematch = await rematchSnapshot;
+    assert.notEqual(rematch.snapshot.state.matchId, matchId,
+      'new room owner can start a fresh server match');
+    const finished = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === rematch.snapshot.state.matchId &&
+      m.snapshot.state.finished);
+    assert.equal(finished.snapshot.state.finished, true);
+
+    console.log('PASS: WebSocket authoritative room, client-state rejection, owner disconnect, continued simulation and rematch');
+  } finally {
+    for (const ws of sockets) {
+      try { ws.terminate(); } catch {}
+    }
+    child.kill('SIGTERM');
+    await delay(50);
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
