@@ -268,7 +268,43 @@ async function connect(port) {
       m.snapshot.state.finished);
     assert.equal(finished.snapshot.state.finished, true);
 
-    console.log('PASS: WebSocket authoritative room, client-state rejection, owner disconnect, continued simulation and rematch');
+    // If every socket disappears, the original owner can restore the room first.
+    const offlineRoom = 'arena-' + Math.random().toString(36).slice(2, 7).padEnd(5, 'b').slice(0, 5);
+    const offlineHost = await connect(port); sockets.push(offlineHost);
+    const offlineHostWelcome = waitFor(offlineHost, m => m.type === 'welcome');
+    send(offlineHost, { type: 'join', room: offlineRoom, role: 'host', authoritative: true });
+    const offlineOwner = await offlineHostWelcome;
+    const offlineGuest = await connect(port); sockets.push(offlineGuest);
+    const offlineGuestWelcome = waitFor(offlineGuest, m => m.type === 'welcome');
+    send(offlineGuest, { type: 'join', room: offlineRoom, role: 'client', authoritative: true });
+    const offlineParticipant = await offlineGuestWelcome;
+    offlineHost.close();
+    offlineGuest.close();
+    await delay(60);
+
+    const ownerReturn = await connect(port); sockets.push(ownerReturn);
+    const ownerReturnWelcome = waitFor(ownerReturn, m => m.type === 'welcome');
+    send(ownerReturn, { type: 'join', room: offlineRoom, role: 'host', authoritative: true,
+      resumeToken: offlineOwner.resumeToken });
+    const ownerReturned = await ownerReturnWelcome;
+    assert.equal(ownerReturned.resumed, true);
+    assert.equal(ownerReturned.id, offlineOwner.id,
+      'the original owner resumes its reserved identity after all sockets went offline');
+
+    const guestReturn = await connect(port); sockets.push(guestReturn);
+    const guestReturnWelcome = waitFor(guestReturn, m => m.type === 'welcome');
+    send(guestReturn, { type: 'join', room: offlineRoom, role: 'client', authoritative: true,
+      resumeToken: offlineParticipant.resumeToken });
+    const guestReturned = await guestReturnWelcome;
+    assert.equal(guestReturned.resumed, true);
+    assert.equal(guestReturned.id, offlineParticipant.id,
+      'the other participant can also resume after the whole room went offline');
+    const ownerOnlyError = waitFor(guestReturn, m => m.type === 'error');
+    send(guestReturn, { type: 'start_match', settings: { mode: 'time', timeLimit: 0.05, bots: [] } });
+    assert.match((await ownerOnlyError).message, /владелец комнаты/,
+      'the returning guest does not steal ownership from the restored original owner');
+
+    console.log('PASS: WebSocket authoritative room, one-time reconnect tokens, all-offline room recovery, client-state rejection, owner handoff, continued simulation and rematch');
   } finally {
     for (const ws of sockets) {
       try { ws.terminate(); } catch {}
