@@ -15,6 +15,9 @@
   const FIELD_MAX_RADIUS = 3.0;
   const SIN_ARC = 0.38;
   const SIN_WHIP_WINDUP = 0.3;
+  // Slightly forgiving contact radii compensate for fast targets and 60 Hz sampling.
+  const SIN_WHIP_HIT_RADIUS = 0.8;
+  const RED_SPROUT_HIT_RADIUS = 0.9;
   const SIN_WHIP_LENGTH = 8;
 
   function sproutSpeed(elapsed) {
@@ -51,7 +54,7 @@
   return Object.freeze({
     RED_SURGE_DURATION, RED_OVERHEAT_DURATION, FIELD_DURATION, FIELD_FIRST_TICK,
     FIELD_TICK_INTERVAL, FIELD_START_RADIUS, FIELD_MAX_RADIUS, SIN_ARC,
-    SIN_WHIP_WINDUP, SIN_WHIP_LENGTH,
+    SIN_WHIP_WINDUP, SIN_WHIP_LENGTH, SIN_WHIP_HIT_RADIUS, RED_SPROUT_HIT_RADIUS,
     sproutSpeed, sproutDamage, fieldRadius, fieldTickTimes,
     isSinCrest, redMoveMultiplier, sinWhipDamage, angleWithinArc
   });
