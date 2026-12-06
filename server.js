@@ -19,29 +19,7 @@ function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 
-// State snapshots are replaceable: a newer snapshot contains the current world.
-// Serialize once per tick and never queue obsolete snapshots for a slow client.
-const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
-function broadcastSnapshot(room, snapshot) {
-  let sharedMessage = null;
-  const allEvents = snapshot && snapshot.state && Array.isArray(snapshot.state.events)
-    ? snapshot.state.events : [];
-  for (const client of room.clients) {
-    if (client.readyState !== WebSocket.OPEN) continue;
-    if (client.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
-    const ack = Number.isSafeInteger(client.lastEventAck) ? client.lastEventAck : 0;
-    const pendingEvents = allEvents.filter(event => event.seq > ack);
-    let message;
-    if (pendingEvents.length === allEvents.length) {
-      if (sharedMessage === null) sharedMessage = JSON.stringify({ type:'server_state', snapshot });
-      message = sharedMessage;
-    } else {
-      const clientSnapshot = { ...snapshot, state: { ...snapshot.state, events: pendingEvents } };
-      message = JSON.stringify({ type:'server_state', snapshot:clientSnapshot });
-    }
-    client.send(message);
-  }
-}
+const { broadcastSnapshot } = require('./server/snapshot-broadcast');
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
     .map(c => ({ id: c.clientId, presence: c.presence || {} }));
