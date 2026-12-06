@@ -39,7 +39,9 @@ test('eˣ Q creates a delayed growing field that pulses and disappears', () => {
   step(room, 60, 120);
   assert.ok(room.events.some(event => event.type === 'field_tick' && event.targetId === target.id));
   assert.ok(target.hp < target.maxHp);
-  step(room, 130, 1200);
+  step(room, 105, 1200);
+  assert.ok(room.snapshot().fields[0].radius > 2.8, 'field should approach its full radius before expiry');
+  step(room, 30, 3000);
   assert.equal(room.fields.length, 0);
 });
 
