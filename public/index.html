@@ -1404,6 +1404,19 @@ async function enterTeam(role,code){
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
   net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),resumePending:room.resumed===true,count:{q:num(room.inputCounters?.q),e:num(room.inputCounters?.e),j:num(room.inputCounters?.jump)},seq:Math.max(0,Number.isSafeInteger(room.lastInputSeq)?room.lastInputSeq:0),log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  if(net.serverMode){
+    room.onStatus(status=>{
+      if(!net||net.room!==room)return;
+      if(status==='reconnecting')say('Связь потеряна. Переподключаемся; матч продолжает работать на сервере.');
+      else if(status==='failed')say('Не удалось восстановить связь. Выйди и войди по коду комнаты.');
+    });
+    room.onReconnect(info=>{
+      if(!net||net.room!==room)return;
+      net.seq=Math.max(0,Number.isSafeInteger(info.lastInputSeq)?info.lastInputSeq:0);
+      net.count={q:num(info.inputCounters?.q),e:num(info.inputCounters?.e),j:num(info.inputCounters?.jump)};
+      net.lastAckSeq=net.seq;net.pendingJump=false;net.inputSent=0;net.lastSnapshotTick=-1;
+    });
+  }
   send({nick:myNick(),kind:chosen,host:role==='host'});
   $('mpJoin').hidden=true;$('lobby').hidden=false;$('codeOut').textContent=code;
   $('coopLabel').hidden=$('settings').hidden=!net.isOwner;
@@ -1586,6 +1599,7 @@ function predictLocalMovement(f,input,dt){
   if(f.y<=floor){f.y=floor;f.vy=0;}
 }
 function serverStep(dt){
+  if(net.serverMode&&!net.room.isConnected)return;
   const snapshot=net.room.latestState();
   if(!snapshot||!snapshot.state) return;
   const g=snapshot.state;
