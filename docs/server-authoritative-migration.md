@@ -26,7 +26,7 @@ Do not describe the game as server-authoritative until this path is replaced.
 - Catch-up work is bounded (5 ticks by default); excess backlog is dropped rather than causing a spiral of death.
 - Only a server-owned \`simulateTick\` callback can mutate the authoritative state. The runtime has no API for clients to submit positions, health, kills, cooldowns, or snapshots.
 
-This is a tested foundation, **not yet wired to live matches**. The callback still needs the actual Arena game rules.
+This is the fixed-step simulation foundation used by the new server-authoritative room mode. It is not, by itself, proof that the complete game is release-ready.
 
 ## Progress in this branch
 
@@ -37,9 +37,12 @@ This is a tested foundation, **not yet wired to live matches**. The callback sti
 - `server/arena-combat.js`: server-side basic attacks and Q/E ability handlers now exist for all seven classes. This includes projectile/field/wave/whip/triangle/zone effects, teleport, temporary inverse wall placement, absolute dash/absorb, and tangent pillar zones. These are first parity slices with deterministic tests; visual effects are intentionally omitted and exact balance/edge-case parity still needs independent review.
 - `server/arena-bots.js`: server-owned target selection, difficulty-based aiming, ability decisions, and grid navigation/pathfinding. `server/arena-match.js` now uses this bot brain by default; clients do not need to run bot AI.
 - `server/arena-match.js`: server-side frag/time match-end evaluation, including co-op team totals and draw handling.
-- `server/arena-room.js`: a tested room lifecycle wrapper that caps rooms at 10 total fighters, creates server-owned rosters, assigns teams, spawns every fighter at a valid location, starts the fixed-step runtime, validates participant inputs, transfers room ownership when the creator disconnects, and shuts down empty rooms.
+- `server/arena-room.js`: a tested room lifecycle wrapper that caps rooms at 10 total fighters, creates server-owned rosters, assigns teams, spawns every fighter at a valid location, starts the fixed-step runtime, validates participant inputs, transfers room ownership when the creator disconnects, supports rematches after a finished match, and shuts down empty rooms.
+- `server.js` + `public/index.html`: an experimental `authoritative:true` WebSocket path is now wired. All participants (including the room creator) submit input packets; the server owns match simulation and broadcasts serialized snapshots. The old host-relay path remains available for clients that do not request authoritative mode.
+- `server/arena-lifecycle.js`: edge-case hardening now preserves self-hit/friendly-fire rejection reasons during spawn protection, prevents missing projectile-owner stats from poisoning HP, clamps invalid/negative regen, and ignores corrupt fighter coordinates during spawn scoring.
+- `server/arena-kinds.js`: server class descriptors are protected from prototype-key lookups; automated parity tests compare their combat-relevant values with the browser class table.
 - `public/arena-geometry.js` and `public/arena-world.js`: shared collision and static map definitions.
-- Automated tests cover the movement slice and room runtime. These modules are **not yet connected to live WebSocket rooms**; the current live game remains host-authoritative.
+- Automated tests now cover movement, lifecycle edge cases, seven-class descriptor parity, combat, bot decisions, room lifecycle, rematches, and server match outcomes. GitHub Actions runs `npm test` on pushes to `main` and pull requests. The server-authoritative WebSocket path is wired in code but has not yet passed a real two-device / two-network playtest or the 2/5/10-player load gates. Do not call it release-ready until those checks pass.
 
 ## Migration order
 
