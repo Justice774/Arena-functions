@@ -1266,11 +1266,21 @@ function drawGraph(){
 }
 
 const camPos=new THREE.Vector3(0,30,34),camLook=new THREE.Vector3();
+const perfEnabled=new URLSearchParams(location.search).get('perf')==='1';
+const perfPanel=perfEnabled?document.createElement('pre'):null;
+if(perfPanel){
+  perfPanel.style.cssText='position:fixed;right:10px;bottom:10px;z-index:30;padding:8px 10px;border-radius:8px;background:#050816dd;color:#a8ffcb;font:12px/1.45 ui-monospace,monospace;pointer-events:none;white-space:pre';
+  document.body.appendChild(perfPanel);
+}
+let perfWindow=performance.now(),perfFrames=0,perfFrameSum=0,perfUpdateSum=0,perfDrawSum=0,perfRenderSum=0;
 let last=null;
 function frame(now){
   requestAnimationFrame(frame);
+  const perfStart=perfEnabled?performance.now():0;
   const dt=last===null?0:Math.min(.04,(now-last)/1000);last=now;
+  let updateMs=0;
   if(state==='play'&&dt>0){
+    const updateStart=perfEnabled?performance.now():0;
     time+=dt;
     updateAim();
     const client=net&&net.role==='client';
@@ -1287,11 +1297,29 @@ function frame(now){
     const aiming=player.alive&&(!touch.on||aimPad.active);
     marker.visible=aimLine.visible=aiming;marker.position.set(aimPoint.x,aimPoint.y+.08,aimPoint.z);
     aimLine.position.set(player.x,player.y+1,player.z);aimLine.rotation.y=player.face;
+    if(perfEnabled) updateMs=performance.now()-updateStart;
   }else if(state==='menu'){
     const a=now/9000;camera.position.set(Math.sin(a)*42,26,Math.cos(a)*42);camera.lookAt(0,0,0);
   }
+  const drawStart=perfEnabled?performance.now():0;
   draw();
+  const renderStart=perfEnabled?performance.now():0;
   renderer.render(scene,camera);
+  if(perfEnabled){
+    const end=performance.now();
+    perfFrames++;perfFrameSum+=end-perfStart;perfUpdateSum+=updateMs;
+    perfDrawSum+=renderStart-drawStart;perfRenderSum+=end-renderStart;
+    if(end-perfWindow>=500){
+      const n=Math.max(1,perfFrames),avg=v=>(v/n).toFixed(1);
+      perfPanel.textContent='FPS '+(perfFrames*1000/(end-perfWindow)).toFixed(0)+
+        '\\nframe '+avg(perfFrameSum)+' ms'+
+        '\\nupdate '+avg(perfUpdateSum)+' ms'+
+        '\\ndraw '+avg(perfDrawSum)+' ms'+
+        '\\nrender '+avg(perfRenderSum)+' ms'+
+        '\\nfighters '+fighters.length+'  effects '+effects.length;
+      perfWindow=end;perfFrames=0;perfFrameSum=perfUpdateSum=perfDrawSum=perfRenderSum=0;
+    }
+  }
 }
 requestAnimationFrame(frame);
 </script>
