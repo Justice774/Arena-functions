@@ -254,7 +254,12 @@ wss.on('connection', ws => {
     const room = ws.room;
     if (!room) return;
     if (msg.type === 'latency_ping') {
-      if (Number.isSafeInteger(msg.id) && msg.id >= 0) send(ws, { type:'latency_pong', id:msg.id });
+      const now = performance.now();
+      if (Number.isSafeInteger(msg.id) && msg.id >= 0 &&
+          (ws.lastLatencyProbeAt === undefined || now - ws.lastLatencyProbeAt >= 250)) {
+        ws.lastLatencyProbeAt = now;
+        send(ws, { type:'latency_pong', id:msg.id });
+      }
       return;
     }
     if (msg.type === 'presence' && msg.presence && typeof msg.presence === 'object') {
