@@ -23,11 +23,23 @@ function broadcastPeers(room) {
   const peers = snapshot(room);
   for (const client of room.clients) send(client, { type: 'peers', peers });
 }
+function schedulePeerBroadcast(room) {
+  if (room.broadcastTimer) return;
+  room.broadcastTimer = setTimeout(() => {
+    room.broadcastTimer = null;
+    if (rooms.get(room.id) === room) broadcastPeers(room);
+  }, 33);
+}
+function cancelPeerBroadcast(room) {
+  if (room.broadcastTimer) clearTimeout(room.broadcastTimer);
+  room.broadcastTimer = null;
+}
 function removeClient(ws) {
   const room = ws.room;
   if (!room) return;
   room.clients.delete(ws);
   ws.room = null;
+  cancelPeerBroadcast(room);
   if (room.host === ws) {
     for (const client of room.clients) send(client, { type: 'room_closed' });
     rooms.delete(room.id);
@@ -87,7 +99,7 @@ wss.on('connection', ws => {
       let room = rooms.get(msg.room);
       if (msg.role === 'host') {
         if (room) return send(ws, { type:'error', message:'Комната с таким кодом уже существует' });
-        room = { id:msg.room, host:ws, clients:new Set() };
+        room = { id:msg.room, host:ws, clients:new Set(), broadcastTimer:null };
         rooms.set(msg.room, room);
       } else if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
         return send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
@@ -110,9 +122,7 @@ wss.on('connection', ws => {
       const patch = msg.presence;
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
-      for (const client of room.clients) {
-        if (client !== ws) send(client, { type:'peers', peers:snapshot(room) });
-      }
+      schedulePeerBroadcast(room);
     } else if (msg.type === 'leave') {
       removeClient(ws);
       try { ws.close(1000, 'Left room'); } catch {}
