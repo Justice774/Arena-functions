@@ -1326,7 +1326,7 @@ function makePeerRooms(){
             if(reconnecting&&/возврата|истекло|недействителен|комната с таким кодом/i.test(error.message)){
               clearResume();closed=true;connected=false;reconnecting=false;notifyStatus('failed');say('Время восстановления истекло. Нужно заново войти в комнату.');try{socket.close();}catch(e){}
             }else if(connected)say(error.message);
-          }else if(msg.type==='room_closed'){closed=true;connected=false;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;notifyStatus('closed');say('Комната закрыта.');}
+          }else if(msg.type==='room_closed'){closed=true;connected=false;latestState=null;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;notifyStatus('closed');say('Комната закрыта.');try{socket.close();}catch(e){}}
         });
         socket.addEventListener('close',()=>{
           if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;
