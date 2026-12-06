@@ -271,6 +271,8 @@ class MatchRoom {
   updateFields(dt) {
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const field = this.fields[i];
+      const owner = this.fighters.get(field.owner);
+      if (!owner || !owner.alive) { this.fields.splice(i, 1); continue; }
       field.t += dt;
       const radius = Math.min(field.maxRadius, field.startRadius + Math.max(0, field.t - 0.8) * 0.72);
       while (field.t >= field.nextTick && field.t <= field.duration) {
@@ -484,6 +486,7 @@ class MatchRoom {
           const dx = target.x - whip.x, dz = target.z - whip.z;
           const along = dx * nx + dz * nz, across = Math.abs(dx * nz - dz * nx);
           if (along < 0.6 || along > 8 || across > 0.55 ||
+              segmentBlockedByAnyBarrier({ x: whip.x, y: whip.y + 1, z: whip.z }, { x: target.x, y: target.y + 1, z: target.z }, this.walls, whip.owner) ||
               solidAt(target.x, target.y + 1, target.z, whip.owner, this.blocks, this.walls)) continue;
           candidates.push({ target, along });
         }
@@ -549,7 +552,7 @@ class MatchRoom {
         });
       }
       if (fighter.kind === 'sin') this.attackSinWhip(fighter);
-      if (fighter.kind === 'exp' && fighter.surge <= 0 && fighter.overheat <= 1.4) this.projectiles.push({
+      if (fighter.kind === 'exp' && fighter.surge <= 0 && fighter.overheat <= 0) this.projectiles.push({
         id: ++this.projectileSeq, type: 'sprout', owner: fighter.id, x: fighter.x, y: fighter.y, z: fighter.z,
         angle: fighter.face, distance: 0.6, totalDistance: 0.6, maxDistance: 10, speed: 5, maxSpeed: 14, width: 0.72
       });
