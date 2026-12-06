@@ -5,7 +5,8 @@
   "description": "WebSocket room server for Arena of Functions",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node scripts/check-inline-js.js"
   },
   "engines": {
     "node": ">=18"
