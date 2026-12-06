@@ -258,6 +258,7 @@ function wallBlocksSegment(a,b){
 }
 
 function solidBlocksSegment(a,b){
+  if(!a||!b||![a.x,a.y,a.z,b.x,b.y,b.z].every(Number.isFinite)) return true;
   const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.25));
   for(let i=1;i<steps;i++){
