@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { createFighterState, applyDamage } = require('../server/arena-lifecycle');
 const {
-  createMatchState, simulateMatchTick, serializeMatchState
+  createMatchState, simulateMatchTick, serializeMatchState, recordCombatEvent
 } = require('../server/arena-match');
 
 const descriptor = { hp: 100, m: 1, speed: 1 };
@@ -119,4 +119,14 @@ assert.equal(coopTimed.winnerTeam, 1, 'co-op timed match compares team totals');
   assert.ok(Math.abs(easy / medium - 5 / 6) < 0.03, 'easy movement uses the easy speed multiplier');
 }
 
-console.log('PASS: server match ticks, bots, snapshots, respawn, difficulty and match outcomes');
+{
+  const f = createFighterState({ id: 'event-buffer', kind: 'exp', team: 1, descriptor });
+  const match = createMatchState({ fighters: [f] });
+  for (let i = 0; i < 700; i++) recordCombatEvent(match, 'a', f, { x: i, y: 0, z: 0 });
+  const snapshot = serializeMatchState(match);
+  assert.equal(snapshot.events.length, 512, 'combat replay window retains the latest 512 events');
+  assert.equal(snapshot.events[0].seq, 189, 'old events are discarded without resetting sequence numbers');
+  assert.equal(snapshot.events.at(-1).seq, 700, 'latest combat event remains available to delayed clients');
+}
+
+console.log('PASS: server match ticks, bots, snapshots, event replay window, respawn, difficulty and match outcomes');
