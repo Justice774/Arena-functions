@@ -1274,7 +1274,7 @@ function makePeerRooms(){
       const notifyStatus=status=>{for(const fn of statusListeners){try{fn(status);}catch(e){}}};
       const notifyReconnect=()=>{for(const fn of reconnectListeners){try{fn({lastInputSeq,inputCounters,resumed:resumedSession});}catch(e){}}};
       const clearResume=()=>{try{localStorage.removeItem(resumeKey);}catch(e){}resumeToken=null;};
-      const settleError=message=>{if(readySettled)return;readySettled=true;closed=true;if(initialTimer!==null)clearTimeout(initialTimer);initialTimer=null;rejectReady(new Error(message));};
+      const settleError=message=>{if(readySettled)return;readySettled=true;closed=true;if(initialTimer!==null)clearTimeout(initialTimer);initialTimer=null;rejectReady(new Error(message));if(ws&&(ws.readyState===WebSocket.OPEN||ws.readyState===WebSocket.CONNECTING)){try{ws.close();}catch(e){}}};
       const scheduleReconnect=()=>{
         if(closed||!joined||reconnectTimer!==null)return;
         if(!reconnecting){reconnecting=true;reconnectStarted=Date.now();reconnectAttempt=0;notifyStatus('reconnecting');say('Связь потеряна. Автоматически переподключаемся…');}
