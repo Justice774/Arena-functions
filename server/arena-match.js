@@ -58,7 +58,7 @@ function recordCombatEvent(state, type, fighter, aim, previous = {}) {
     seriesT: Number.isFinite(previous.seriesT) ? previous.seriesT : fighter.seriesT,
     x_: Number.isFinite(previous.x_) ? previous.x_ : fighter.x_
   });
-  if (state.events.length > 128) state.events.splice(0, state.events.length - 128);
+  if (state.events.length > 32) state.events.splice(0, state.events.length - 32);
 }
 
 function readInput(inputs, id) {
