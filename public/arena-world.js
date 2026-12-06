@@ -35,6 +35,8 @@
     return ground;
   }
 
+  const PLAYER_HEIGHT = 1.9;
+
   function blocked(x, z, y, radius = 0.55, blocks = [], walls = []) {
     for (const block of blocks) {
       if (block.h > y + 0.35 && x + radius > block.x0 && x - radius < block.x1 &&
@@ -42,8 +44,10 @@
     }
     for (const wall of walls) {
       const dx = x - wall.x, dz = z - wall.z;
+      const baseY = Number.isFinite(wall.baseY) ? wall.baseY : 0;
       if (Math.abs(dx * wall.nx + dz * wall.nz) < radius + 0.25 &&
-          Math.abs(-dx * wall.nz + dz * wall.nx) < wall.half && y < wall.h) return true;
+          Math.abs(-dx * wall.nz + dz * wall.nx) < wall.half &&
+          y < wall.h && y + PLAYER_HEIGHT > baseY) return true;
     }
     return false;
   }
@@ -52,9 +56,12 @@
   // Keep the owner parameter for compatibility with existing simulation calls.
   function solidAt(x, y, z, _owner, blocks = [], walls = []) {
     return blocks.some(block => x > block.x0 && x < block.x1 && z > block.z0 && z < block.z1 && y < block.h) ||
-      walls.some(wall => y < wall.h &&
-        Math.abs((x - wall.x) * wall.nx + (z - wall.z) * wall.nz) < 0.35 &&
-        Math.abs(-(x - wall.x) * wall.nz + (z - wall.z) * wall.nx) < wall.half);
+      walls.some(wall => {
+        const baseY = Number.isFinite(wall.baseY) ? wall.baseY : 0;
+        return y >= baseY && y < wall.h &&
+          Math.abs((x - wall.x) * wall.nx + (z - wall.z) * wall.nz) < 0.35 &&
+          Math.abs(-(x - wall.x) * wall.nz + (z - wall.z) * wall.nx) < wall.half;
+      });
   }
 
   return { createDefaultArenaBlocks, groundAt, blocked, solidAt };
