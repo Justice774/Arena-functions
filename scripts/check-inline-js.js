@@ -171,12 +171,12 @@ assert.equal(navSandbox.navHeight(0,0),1,'bots can navigate under a raised wall 
 navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
 assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a wall intersecting their body');
 assert.equal(navSandbox.navHeight(0,0.9),99,'bots cannot route through the wall thickness');
-const pathBuffer=navSandbox.NAV_QUEUE;
+const pathBuffers=[navSandbox.NAV_HEIGHTS,navSandbox.NAV_FROM,navSandbox.NAV_QUEUE];
 const route=navSandbox.findPath({x:-5,y:0,z:0},{x:5,y:0,z:0});
 assert.ok(Array.isArray(route)&&route.length>0,'bot pathfinder returns a route');
 assert.ok(route.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.z)&&Number.isFinite(p.h)),'bot route waypoints remain finite');
 navSandbox.findPath({x:-5,y:0,z:0},{x:5,y:0,z:0});
-assert.strictEqual(navSandbox.NAV_QUEUE,pathBuffer,'pathfinding reuses its preallocated queue buffer');
+assert.deepEqual([navSandbox.NAV_HEIGHTS,navSandbox.NAV_FROM,navSandbox.NAV_QUEUE],pathBuffers,'pathfinding reuses all three preallocated scratch buffers');
 console.log('PASS: bot navigation respects raised-wall vertical clearance and reuses pathfinding buffers');
 
 // Temporary invincibility walls must not be spawned inside cover or on top of another wall.
