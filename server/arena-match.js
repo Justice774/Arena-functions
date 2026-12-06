@@ -22,6 +22,7 @@ function createMatchState(options = {}) {
     arena,
     botContext,
     fighters,
+    matchId: String(options.matchId || ''),
     effects: [],
     elapsed: 0,
     tick: 0,
@@ -166,6 +167,7 @@ function updateMatchOutcome(state) {
 
 function serializeMatchState(state) {
   return {
+    matchId: state.matchId,
     tick: state.tick,
     elapsed: state.elapsed,
     mode: state.mode,
@@ -174,7 +176,8 @@ function serializeMatchState(state) {
     winnerTeam: state.winnerTeam,
     draw: state.draw,
     fighters: state.fighters.map(f => ({
-      id: f.id, kind: f.kind, team: f.team, bot: f.bot,
+      id: f.id, clientId: f.clientId || null, name: f.name || f.id,
+      kind: f.kind, team: f.team, bot: f.bot,
       x: f.x, y: f.y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz,
       face: f.face, hp: f.hp, maxHp: f.maxHp, alive: f.alive,
       dead: f.dead, shield: f.shield, kills: f.kills, deaths: f.deaths,
