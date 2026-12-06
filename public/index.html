@@ -1264,17 +1264,23 @@ function makePeerRooms(){
       const url=(window.ARENA_SERVER_URL||`${proto}//${location.host}`).replace(/\/$/,'')+'/ws';
       const ws=new WebSocket(url);
       let selfId=null, ownPresence={}, peerList=[], peerView=null, peerIndex=new Map(), peerInputs=new Map(), latestState=null, closed=false, joined=false, serverMode=false, selfIsOwner=role==='host';
+      const resumeKey='arena.resume.'+roomId;
+      let resumeToken=null;
+      try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
       const waiters=[];
       const settle=(ok,value)=>{const w=waiters.shift();if(w){clearTimeout(w.timer);ok?w.resolve(value):w.reject(value);}};
       const ready=new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(new Error('Сервер не отвечает')),12000);
         waiters.push({resolve,reject,timer});
       });
-      ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true})));
+      ws.addEventListener('open',()=>ws.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})})));
       ws.addEventListener('message',ev=>{
         let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
         if(msg.type==='welcome'){
-          selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;settle(true);
+          selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);joined=true;
+          if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
+          if(msg.resumed)say('Соединение восстановлено: ты вернулся в прежний матч.');
+          settle(true);
         }else if(msg.type==='peers'){peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);}
         else if(msg.type==='input'&&typeof msg.id==='string'&&msg.input&&typeof msg.input==='object'){peerInputs.set(msg.id,msg.input);}
         else if(msg.type==='state'){latestState=msg.state;}
@@ -1329,7 +1335,8 @@ function makePeerRooms(){
         },
         leave(){
           if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
-          ws.close();closed=true;return Promise.resolve();
+          try{localStorage.removeItem(resumeKey);}catch(e){}
+          resumeToken=null;ws.close();closed=true;return Promise.resolve();
         }
       };
     }
