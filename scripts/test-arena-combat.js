@@ -56,4 +56,43 @@ const blockedAttackState = createMatchState({ fighters: [overheated], arena: ope
 runTicks(blockedAttackState, 1, () => new Map([['overheated', { fire: true }]]));
 assert.equal(blockedAttackState.effects.length, 0,
   'red basic attack remains disabled during overheat');
-console.log('PASS: server red sprout and blue whip attacks, damage and cover blocking');
+
+const redCaster = createFighterState({ id: 'red-caster', kind: 'exp', team: 1, descriptor });
+const fieldTarget = createFighterState({ id: 'field-target', kind: 'sin', team: 2, descriptor });
+redCaster.x = -7; redCaster.z = -8; redCaster.face = 0;
+fieldTarget.x = -7; fieldTarget.z = -3; fieldTarget.shield = 0;
+const fieldState = createMatchState({ fighters: [redCaster, fieldTarget], arena: openArena });
+runTicks(fieldState, 1, () => new Map([['red-caster', {
+  q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
+}]]));
+assert.equal(fieldState.effects[0].type, 'field');
+runTicks(fieldState, 100);
+assert.ok(fieldTarget.hp < fieldTarget.maxHp,
+  'red Q field applies periodic server damage at its growing radius');
+assert.equal(fieldState.effects.length, 0, 'red Q field expires on the server');
+
+const redBooster = createFighterState({ id: 'red-booster', kind: 'exp', team: 1, descriptor });
+const redEState = createMatchState({ fighters: [redBooster], arena: openArena });
+runTicks(redEState, 1, () => new Map([['red-booster', { e: true }]]));
+assert.equal(redBooster.surge, 1.6);
+assert.equal(redBooster.overheat, 3);
+assert.equal(redBooster.keep, 4);
+
+const blueCaster = createFighterState({ id: 'blue-caster', kind: 'sin', team: 1, descriptor });
+const waveTarget = createFighterState({ id: 'wave-target', kind: 'exp', team: 2, descriptor });
+blueCaster.x = -7; blueCaster.z = -8; blueCaster.face = 0;
+waveTarget.x = -7; waveTarget.z = -4; waveTarget.shield = 0;
+const waveState = createMatchState({ fighters: [blueCaster, waveTarget], arena: openArena });
+runTicks(waveState, 1, () => new Map([['blue-caster', { q: true }]]));
+assert.equal(waveState.effects.length, 3, 'blue Q creates three server wave fronts');
+runTicks(waveState, 40);
+assert.ok(waveTarget.hp < waveTarget.maxHp,
+  'blue Q waves resolve server-side and apply damage');
+
+const blueGuard = createFighterState({ id: 'blue-guard', kind: 'sin', team: 1, descriptor });
+const guardState = createMatchState({ fighters: [blueGuard], arena: openArena });
+runTicks(guardState, 1, () => new Map([['blue-guard', { e: true }]]));
+assert.equal(blueGuard.shield, 1.3);
+assert.equal(blueGuard.boost, 1.3);
+
+console.log('PASS: server red/blue basic attacks, Q/E abilities, damage and cover blocking');
