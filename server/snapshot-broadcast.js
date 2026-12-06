@@ -11,15 +11,19 @@ function broadcastSnapshot(room, snapshot) {
   // payload per distinct acknowledgement instead of filtering/stringifying for
   // every socket on every 20 Hz snapshot.
   const messagesByAck = new Map();
+  const firstEventSeq = allEvents.length ? allEvents[0].seq : Infinity;
 
   for (const client of room.clients) {
     if (client.readyState !== 1) continue;
     if (client.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
 
     const ack = Number.isSafeInteger(client.lastEventAck) ? client.lastEventAck : 0;
-    let message = messagesByAck.get(ack);
+    // Any acknowledgement before the retained event window needs the exact
+    // same unfiltered event payload. With no events, every client is equivalent.
+    const cacheKey = ack < firstEventSeq ? -1 : ack;
+    let message = messagesByAck.get(cacheKey);
     if (message === undefined) {
-      if (allEvents.length === 0 || ack < (allEvents[0]?.seq ?? 0)) {
+      if (cacheKey === -1) {
         // With no events to remove (or no event acknowledged yet), every client
         // can share the original snapshot serialization.
         message = JSON.stringify({ type: 'server_state', snapshot });
@@ -31,7 +35,7 @@ function broadcastSnapshot(room, snapshot) {
         };
         message = JSON.stringify({ type: 'server_state', snapshot: clientSnapshot });
       }
-      messagesByAck.set(ack, message);
+      messagesByAck.set(cacheKey, message);
     }
     client.send(message);
   }
