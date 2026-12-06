@@ -1,16 +1,17 @@
 # Server-authoritative migration status
 
-## Current production path (legacy)
+## Live WebSocket modes
 
-The live browser multiplayer path is **not server-authoritative yet**:
+New browser-created rooms request the server-authoritative mode:
 
-- \`server.js\` stores a \`room.host\` WebSocket.
-- \`routeInput()\` forwards guest input to that socket.
-- \`routeState()\` accepts snapshots from that socket and broadcasts them to guests.
-- \`public/index.html\` runs \`updateFighter()\` and \`updateEffects()\` in the browser. The host calls \`hostSend()\`; guests call \`clientStep()\` and interpolate the host's snapshots.
-- If the host tab or host connection stops, the match stops.
+- The room creator is only the room owner; they do not simulate the match.
+- Every participant sends sequenced movement/aim/attack/ability input to the server.
+- `server.js` runs the authoritative room runtime and broadcasts snapshots at 20 Hz while the simulation advances at 60 Hz.
+- The browser interpolates server snapshots and replays bounded combat events for visual effects. Local visual effects cannot apply local damage in this mode.
+- If the creator disconnects, ownership transfers and the server simulation continues.
+- The old host-relay protocol remains as a compatibility fallback for clients that do not request authoritative mode. It is not used by the updated browser adapter.
 
-Do not describe the game as server-authoritative until this path is replaced.
+The server-authoritative WebSocket path has passed a localhost integration test for room creation/join, participant input, rejection of forged client snapshots, owner disconnect, continued simulation, and rematch. It has not yet passed a real two-device / two-network playtest or the 2/5/10-player load gates.
 
 ## New server runtime foundation
 
@@ -38,7 +39,8 @@ This is the fixed-step simulation foundation used by the new server-authoritativ
 - `server/arena-bots.js`: server-owned target selection, difficulty-based aiming, ability decisions, and grid navigation/pathfinding. `server/arena-match.js` now uses this bot brain by default; clients do not need to run bot AI.
 - `server/arena-match.js`: server-side frag/time match-end evaluation, including co-op team totals and draw handling.
 - `server/arena-room.js`: a tested room lifecycle wrapper that caps rooms at 10 total fighters, creates server-owned rosters, assigns teams, spawns every fighter at a valid location, starts the fixed-step runtime, validates participant inputs, transfers room ownership when the creator disconnects, supports rematches after a finished match, and shuts down empty rooms.
-- `server.js` + `public/index.html`: an experimental `authoritative:true` WebSocket path is now wired. All participants (including the room creator) submit input packets; the server owns match simulation and broadcasts serialized snapshots. The old host-relay path remains available for clients that do not request authoritative mode.
+- `server.js` + `public/index.html`: the browser now requests `authoritative:true` by default. All participants submit input packets; the server owns match simulation and broadcasts serialized snapshots. The old host-relay path remains only as a compatibility fallback.
+- `scripts/test-server-websocket.js`: starts a real local HTTP/WebSocket server and verifies two-client authoritative room setup, server-applied participant input, rejection of forged state, creator disconnect, continued server ticks, and owner-started rematch. The dedicated Tests workflow installs `ws` and runs this integration test.
 - `server/arena-lifecycle.js`: edge-case hardening now preserves self-hit/friendly-fire rejection reasons during spawn protection, prevents missing projectile-owner stats from poisoning HP, clamps invalid/negative regen, and ignores corrupt fighter coordinates during spawn scoring.
 - `server/arena-kinds.js`: server class descriptors are protected from prototype-key lookups; automated parity tests compare their combat-relevant values with the browser class table.
 - `public/arena-geometry.js` and `public/arena-world.js`: shared collision and static map definitions.
