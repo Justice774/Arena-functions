@@ -169,6 +169,9 @@ assert.ok(gameScript.includes('dx*dx+dz*dz>e.width*e.width'),'sprout collision u
 assert.ok(gameScript.includes('dx*dx+dz*dz>(radius+.4)*(radius+.4)'),'growth field collision uses squared distance');
 assert.ok(gameScript.includes('closestSq=Infinity')&&gameScript.includes('closestSq<=.3025'),'sinusoidal whip uses squared distance for point proximity');
 assert.ok(gameScript.includes('d2<inner*inner||d2>outer*outer'),'ring collision uses squared radial bounds');
+assert.ok(gameScript.includes('d2<R*R){const d=Math.sqrt(d2);hurt(t,max*(1-(d/R)**2),owner,label);}'),'splash performs a squared-distance rejection before square root');
+assert.ok(gameScript.includes('dx*dx+dz*dz<(e.r+.4)*(e.r+.4)'),'circular zone checks use squared distance');
+
 console.log('PASS: hot-path enemy lists and fighter HUD references are reused safely');
 
 assert.match(gameScript,/const raw=Math\.hypot\(o\.x-f\.x,o\.z-f\.z\)\+o\.hp\*\.03;[\s\S]*?if\(raw>=best\) continue;[\s\S]*?const score=raw\+\(sees\(f,o\)\?0:8\)/,'bot target selection skips line-of-sight checks for candidates that cannot win');
