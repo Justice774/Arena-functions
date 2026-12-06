@@ -35,3 +35,14 @@ test('projectile solid checks stop at own and hostile walls equally', () => {
   assert.equal(solidAt(0.1, 1, 0, own.owner, [], [own]), true);
   assert.equal(solidAt(0.1, 1, 0, own.owner, [], [hostile]), true);
 });
+
+
+test('raised 1/x walls only block movement and projectiles within their vertical span', () => {
+  const wall = { x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 2.4, h: 5 };
+  assert.equal(blocked(0.1, 0, 0, 0.55, [], [wall]), false, 'a ground-level fighter fits below the wall');
+  assert.equal(blocked(0.1, 0, 2.4, 0.55, [], [wall]), true, 'a fighter on the wall platform is blocked');
+  assert.equal(blocked(0.1, 0, 5, 0.55, [], [wall]), false, 'a fighter above the wall is not blocked');
+  assert.equal(solidAt(0.1, 1, 0, 'owner', [], [wall]), false, 'a low projectile can pass below the wall');
+  assert.equal(solidAt(0.1, 3, 0, 'owner', [], [wall]), true, 'a projectile crossing the wall height is blocked');
+  assert.equal(solidAt(0.1, 5, 0, 'owner', [], [wall]), false, 'a projectile above the wall can pass');
+});
