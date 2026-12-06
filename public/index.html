@@ -316,8 +316,8 @@ function floatText(x,y,z,s,color){
 function hurt(t,amount,from,note,origin){
   if(!t.alive||t.shield>0||(net&&net.role==='client')) return false;
   if(from&&!foe(from,t)) return false;
-  // Central damage gate: no class or effect may deal damage through any 1/x wall.
-  if(from&&wallBlocksSegment(origin||from,t)) return false;
+  // Central damage gate: every class and effect respects walls and solid arena cover.
+  if(from&&solidBlocksSegment(origin||from,t)) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
   if(t.absorb>0){ // |−n| = n
     t.hp=Math.min(t.d.hp,t.hp+amount*.5);floatText(t.x,t.y+2.2,t.z,'+'+Math.round(amount*.5),'#5ee68a');return false;}
@@ -1000,9 +1000,7 @@ function updateEffects(dt){
         while(e.t>=e.nextTick&&e.t<=e.duration){
           for(const target of enemies(owner)){
             if(Math.abs(target.y-e.y)>=2||Math.hypot(target.x-e.x,target.z-e.z)>radius+.4) continue;
-            const from={x:e.x,y:e.y,z:e.z},to={x:target.x,y:target.y,z:target.z};
-            if(solidBlocksSegment(from,to)) continue;
-            hurt(target,7,owner,'поле роста',from);
+            hurt(target,7,owner,'поле роста',{x:e.x,y:e.y,z:e.z});
           }
           e.nextTick+=GAMEPLAY.FIELD_TICK_INTERVAL;
         }
