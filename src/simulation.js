@@ -58,7 +58,8 @@ function makeFighter({ id, name, kind = 'root2', bot = false, x = 0, z = 0 }) {
     id, name: String(name || 'Игрок').slice(0, 14), kind: safeKind, bot: !!bot,
     x, y: 0, z, vx: 0, vy: 0, vz: 0, face: 0,
     hp: rules.hp, maxHp: rules.hp, alive: true, kills: 0, deaths: 0,
-    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0, respawnAt: null,
+    guard: 0, absorb: 0, calm: 0, shield: 1.5, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0,
+    heatTargetId: null, heatStacks: 0, heatExpiresAt: 0, overdrive: 0, respawnAt: null,
     cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
     input: { seq: 0, mx: 0, mz: 0, aimX: x, aimZ: z, attack: false, skillQ: false, skillE: false, jump: false },
     lastInputAt: 0, lastActionSeq: 0, pendingActions: [], previousButtons: { attack: false, skillQ: false, skillE: false, jump: false }, grounded: true
@@ -267,18 +268,18 @@ class MatchRoom {
       const ring = this.rings[i];
       ring.t += dt;
       if (ring.t > 0) {
-        const radius = ring.t * 11;
+        const radius = ring.t * 9;
         for (const target of this.fighters.values()) {
           if (target.id === ring.owner || !target.alive || ring.hit.includes(target.id)) continue;
           const distance = Math.hypot(target.x - ring.x, target.z - ring.z);
           const dy = target.y + 0.4 - ring.y;
-          if (Math.abs(distance - radius) < 0.7 && dy > -0.8 && dy < 0.8) {
+          if (Math.abs(distance - radius) < 0.38 && dy > -0.55 && dy < 0.55) {
             ring.hit.push(target.id);
             this.applyDamage({ attackerId: ring.owner, targetId: target.id, amount: 14 });
             this.events.push({ tick: this.tick, type: 'ring_hit', ringId: ring.id, attackerId: ring.owner, targetId: target.id });
           }
         }
-        if (radius >= 10) this.rings.splice(i, 1);
+        if (radius >= 9) this.rings.splice(i, 1);
       }
     }
   }
@@ -324,7 +325,8 @@ class MatchRoom {
           ? Math.abs(dx * c - dz * n) < zone.r + 0.4 && Math.abs(dx * n + dz * c) < zone.r + 0.4
           : Math.hypot(dx, dz) < zone.r + 0.4;
         if (!inside) continue;
-        this.applyDamage({ attackerId: zone.owner, targetId: target.id, amount: zone.damage });
+        this.applyDamage({ attackerId: zone.owner, targetId: target.id, amount: zone.damage,
+          origin: { x: zone.x, y: zone.y + 1, z: zone.z } });
         if (zone.once) zone.once.add(target.id);
         this.events.push({ tick: this.tick, type: 'zone_hit', zoneId: zone.id, attackerId: zone.owner, targetId: target.id, label: zone.label });
       }
@@ -435,9 +437,9 @@ class MatchRoom {
     const wave = Math.abs(Math.sin(2 * this.elapsed));
     const crest = wave > 0.9;
     const nx = Math.sin(fighter.face), nz = Math.cos(fighter.face);
-    const maxDistance = 9, width = 1.2;
+    const maxDistance = 8.5, width = 0.55;
     const hit = new Set();
-    for (let distance = 0.6; distance <= maxDistance; distance += 0.3) {
+    for (let distance = 0.6; distance <= maxDistance; distance += 0.2) {
       const offset = Math.sin(distance * 1.8) * 0.9 * Math.min(1, distance / 2);
       const x = fighter.x + nx * distance + nz * offset;
       const z = fighter.z + nz * distance - nx * offset;
@@ -533,9 +535,13 @@ class MatchRoom {
         const point = this.reachablePoint(fighter, 13) || { x: fighter.x, y: fighter.y, z: fighter.z };
         fighter.leap = { x0: fighter.x, y0: fighter.y, z0: fighter.z, x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8 };
       } else if (fighter.kind === 'exp') {
-        this.projectiles.push({ id: ++this.projectileSeq, type: 'infect', owner: fighter.id,
-          x: fighter.x, y: fighter.y, z: fighter.z, angle: fighter.face,
-          distance: 0.6, maxDistance: 11, speed: 18, width: 1.1 });
+        const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
+        const length = Math.hypot(dx, dz) || 1, distance = Math.min(length, 10);
+        const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
+        const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
+        const y = groundAt(x, z, 0.1, 20, this.blocks);
+        this.addZone({ owner: fighter.id, x, y, z, r: 1.65, delay: 0.65, damage: 30, label: 'eˣ ignition', tall: 2.5 });
+        this.events.push({ tick: this.tick, type: 'heat_burst', owner: fighter.id, x, y, z });
       } else if (fighter.kind === 'tan') {
         const once = new Set();
         for (const spread of [-0.4, 0, 0.4]) this.attackPillars(fighter, fighter.face + spread, 0.5, once);
@@ -549,7 +555,7 @@ class MatchRoom {
       if (fighter.kind === 'root2') fighter.squared = 2;
       if (fighter.kind === 'sin') { fighter.shield = Math.max(fighter.shield, 1.3); fighter.boost = 1.3; }
       if (fighter.kind === 'sq') fighter.guard = 2.5;
-      if (fighter.kind === 'exp') fighter.keep = 4;
+      if (fighter.kind === 'exp') fighter.overdrive = 3;
       if (fighter.kind === 'tan') fighter.echo = 4;
       if (fighter.kind === 'abs') fighter.dash = { t: 0, a: fighter.face + 0.7, b: fighter.face - 0.7, dur: 0.34, speed: 26, damage: 16, hit: [] };
       if (fighter.kind === 'inv') {
@@ -588,7 +594,8 @@ class MatchRoom {
     Object.assign(fighter, {
       x: best.x, y: best.y, z: best.z, vx: 0, vy: 0, vz: 0,
       hp: fighter.maxHp, alive: true, shield: 1.5, respawnAt: null,
-      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0, face: Math.atan2(-best.x, -best.z),
+      guard: 0, absorb: 0, calm: 0, boost: 0, keep: 0, echo: 0, squared: 0, leap: null, dash: null, x_: 0, lockId: null, lockT: 0, sick: null, series: 0, seriesT: 0, held: 0,
+      heatTargetId: null, heatStacks: 0, heatExpiresAt: 0, overdrive: 0, face: Math.atan2(-best.x, -best.z),
       cooldowns: { attack: 0, skillQ: 0, skillE: 0 },
       previousButtons: { attack: false, skillQ: false, skillE: false, jump: false },
       pendingActions: []
@@ -628,6 +635,9 @@ class MatchRoom {
         if (fighter[key] < 1e-9) fighter[key] = 0;
       }
       if (fighter.calm > 0) fighter.calm = Math.max(0, fighter.calm - dt);
+      if (fighter.heatStacks > 0 && this.elapsed > fighter.heatExpiresAt) {
+        fighter.heatStacks = 0; fighter.heatTargetId = null;
+      }
       else fighter.hp = Math.min(fighter.maxHp, fighter.hp + REGEN_PER_SECOND * dt);
       fighter.lockT = Math.max(0, fighter.lockT - dt);
       fighter.seriesT = Math.max(0, fighter.seriesT - dt);
@@ -773,6 +783,7 @@ class MatchRoom {
         respawnIn: f.alive || f.respawnAt === null ? 0 : Math.max(0, f.respawnAt - this.elapsed),
         inputAck: f.input.seq, actionAck: f.lastActionSeq,
         series: f.series, seriesT: f.seriesT, held: f.held,
+        heatStacks: f.heatStacks, overdrive: f.overdrive,
         cooldowns: { attack: f.cooldowns.attack, skillQ: f.cooldowns.skillQ, skillE: f.cooldowns.skillE }
       })),
       events: this.events.slice()
