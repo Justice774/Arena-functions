@@ -21,6 +21,8 @@ assert.equal(input.q, true, 'bot ability decisions are produced on the server');
 assert.equal(input.e, false, 'red E respects its current health/range decision rule');
 assert.ok(Number.isFinite(input.aim.x) && Number.isFinite(input.aim.z));
 assert.ok(bot.ai, 'bot navigation/decision state is server-owned');
+assert.ok(bot.ai.targetScan > 0, 'bot target selection is cached between tactical scans');
+assert.equal(bot.ai.targetId, 'target', 'bot retains its selected server-side target');
 
 const emptyBot = createFighterState({ id: 'empty-bot', kind: 'exp', team: 2, bot: true, descriptor });
 const idle = thinkBot(emptyBot, [emptyBot], context, 1, 1 / 60, () => 0.5);
