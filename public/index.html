@@ -1268,7 +1268,7 @@ function makePeerRooms(){
       const resumeKey='arena.resume.'+roomId;
       let resumeToken=null,lastInputSeq=-1,inputCounters={q:0,e:0,jump:0},resumedSession=false;
       let reconnectTimer=null,reconnectStarted=0,reconnectAttempt=0,connectGeneration=0,initialTimer=null,socketConnectTimer=null,socketWelcomeTimer=null,readySettled=false;
-      let pingTimer=null,pingSeq=0,pingSent=new Map(),rttMs=null,rttJitterMs=0;
+      let pingTimer=null,pingSeq=0,pingSent=new Map(),rttMs=null,rttJitterMs=0;let inputBackpressureDrops=0;
       const statusListeners=new Set(),reconnectListeners=new Set();
       try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
       let resolveReady,rejectReady;
@@ -1373,7 +1373,7 @@ function makePeerRooms(){
         get inputCounters(){return inputCounters;},
         get resumed(){return resumedSession;},
         get isConnected(){return connected;},
-        networkStats(){return {rttMs:!connected||rttMs===null?null:Math.round(rttMs),jitterMs:connected?Math.round(rttJitterMs):0};},
+        networkStats(){return {rttMs:!connected||rttMs===null?null:Math.round(rttMs),jitterMs:connected?Math.round(rttJitterMs):0,bufferedBytes:ws&&connected?ws.bufferedAmount:0,inputBackpressureDrops};},
         isOwner(){return selfIsOwner;},
         onStatus(fn){if(typeof fn==='function')statusListeners.add(fn);return()=>statusListeners.delete(fn);},
         onReconnect(fn){if(typeof fn==='function')reconnectListeners.add(fn);return()=>reconnectListeners.delete(fn);},
@@ -1383,7 +1383,7 @@ function makePeerRooms(){
         },
         sendInput(input){
           if(closed||!connected||!ws||ws.readyState!==WebSocket.OPEN)return Promise.resolve(false);
-          if(serverMode&&ws.bufferedAmount>2048)return Promise.resolve(false);
+          if(serverMode&&ws.bufferedAmount>2048){inputBackpressureDrops++;return Promise.resolve(false);}
           const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0,
             serverTime:Number.isFinite(latestState?.serverTime)?latestState.serverTime:undefined}:input;
           ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve(true);
