@@ -17,6 +17,16 @@ const MAX_MESSAGE = 16 * 1024;
 function send(ws, data) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
+
+// State snapshots are replaceable: a newer snapshot contains the current world.
+// Never let a slow client accumulate seconds of obsolete world state in its TCP queue.
+const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
+function sendSnapshot(ws, snapshot) {
+  if (ws.readyState !== WebSocket.OPEN) return false;
+  if (ws.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return false;
+  ws.send(JSON.stringify({ type:'server_state', snapshot }));
+  return true;
+}
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
     .map(c => ({ id: c.clientId, presence: c.presence || {} }));
@@ -191,7 +201,7 @@ wss.on('connection', ws => {
         if (!rooms.has(room.id) || !room.game || !room.game.runtime) return;
         const result = room.game.advance(performance.now());
         if (result.snapshot) {
-          for (const client of room.clients) send(client, { type:'server_state', snapshot:result.snapshot });
+          for (const client of room.clients) sendSnapshot(client, result.snapshot);
           if (result.snapshot.state && result.snapshot.state.finished) {
             clearInterval(room.tickTimer);
             room.tickTimer = null;
