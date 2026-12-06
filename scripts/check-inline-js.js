@@ -171,6 +171,10 @@ assert.ok(gameScript.includes('closestSq=Infinity')&&gameScript.includes('closes
 assert.ok(gameScript.includes('d2<inner*inner||d2>outer*outer'),'ring collision uses squared radial bounds');
 assert.ok(gameScript.includes('d2<R*R){const d=Math.sqrt(d2);hurt(t,max*(1-(d/R)**2),owner,label);}'),'splash performs a squared-distance rejection before square root');
 assert.ok(gameScript.includes('dx*dx+dz*dz<(e.r+.4)*(e.r+.4)'),'circular zone checks use squared distance');
+assert.ok(gameScript.includes('const aimMeshes=blocks.slice(0,-4).map(b=>b.mesh);'),'static arena raycast targets are cached once');
+assert.ok(gameScript.includes('ray.intersectObjects(aimMeshes,false)'),'aim updates reuse cached raycast targets');
+assert.ok(!gameScript.includes('ray.intersectObjects(blocks.slice(0,-4).map'),'aim updates do not allocate a mesh array every frame');
+
 
 console.log('PASS: hot-path enemy lists and fighter HUD references are reused safely');
 
