@@ -201,7 +201,6 @@ wss.on('connection', ws => {
         room = {
           id:msg.room, host:ws, clients:new Set(), broadcastTimer:null, resumeTokens:new Map(),
           authoritative, game: authoritative ? new ArenaRoom({ id: msg.room, ownerId: ws.clientId }) : null,
-          tickTimer:null
         };
         rooms.set(msg.room, room);
       } else if (!room || (!room.authoritative && (!room.host || room.host.readyState !== WebSocket.OPEN))) {
