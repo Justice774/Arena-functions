@@ -592,12 +592,10 @@ class MatchRoom {
         const point = this.reachablePoint(fighter, 13) || { x: fighter.x, y: fighter.y, z: fighter.z };
         fighter.leap = { x0: fighter.x, y0: fighter.y, z0: fighter.z, x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8 };
       } else if (fighter.kind === 'exp') {
-        const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
-        const length = Math.hypot(dx, dz) || 1, distance = Math.min(length, 10);
-        const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
-        const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
-        const y = groundAt(x, z, 0.1, 20, this.blocks);
-        this.fields.push({ id: ++this.fieldSeq, owner: fighter.id, x, y, z, t: 0, duration: 3, nextTick: 0.8, tickIndex: 0, startRadius: 0.9, maxRadius: 3 });
+        const point = this.reachablePoint(fighter, 10);
+        if (point) this.fields.push({ id: ++this.fieldSeq, owner: fighter.id,
+          x: point.x, y: point.y, z: point.z, t: 0, duration: 3,
+          nextTick: 0.8, tickIndex: 0, startRadius: 0.9, maxRadius: 3 });
       } else if (fighter.kind === 'tan') {
         const once = new Set();
         for (const spread of [-0.4, 0, 0.4]) this.attackPillars(fighter, fighter.face + spread, 0.5, once);
