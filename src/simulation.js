@@ -227,10 +227,10 @@ class MatchRoom {
     return null;
   }
 
-  addZone({ owner, x, y, z, r, rot = 0, square = false, delay, damage, label, tall = 5, once = null }) {
+  addZone({ owner, x, y, z, r, rot = 0, square = false, delay, damage, label, tall = 5, once = null, originAtCenter = false }) {
     const zone = {
       id: ++this.zoneSeq, owner, x, y, z, r, rot, square,
-      delay, t: 0, damage, label: String(label || '').slice(0, 32), tall,
+      delay, t: 0, damage, label: String(label || '').slice(0, 32), tall, originAtCenter: !!originAtCenter,
       once: once instanceof Set ? once : null
     };
     this.zones.push(zone);
@@ -326,7 +326,7 @@ class MatchRoom {
           : Math.hypot(dx, dz) < zone.r + 0.4;
         if (!inside) continue;
         this.applyDamage({ attackerId: zone.owner, targetId: target.id, amount: zone.damage,
-          origin: { x: zone.x, y: zone.y + 1, z: zone.z } });
+          origin: zone.originAtCenter ? { x: zone.x, y: zone.y + 1, z: zone.z } : undefined });
         if (zone.once) zone.once.add(target.id);
         this.events.push({ tick: this.tick, type: 'zone_hit', zoneId: zone.id, attackerId: zone.owner, targetId: target.id, label: zone.label });
       }
@@ -551,7 +551,7 @@ class MatchRoom {
         const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
         const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
         const y = groundAt(x, z, 0.1, 20, this.blocks);
-        this.addZone({ owner: fighter.id, x, y, z, r: 1.65, delay: 0.65, damage: 30, label: 'eˣ ignition', tall: 2.5 });
+        this.addZone({ owner: fighter.id, x, y, z, r: 1.65, delay: 0.65, damage: 30, label: 'eˣ ignition', tall: 2.5, originAtCenter: true });
         this.events.push({ tick: this.tick, type: 'heat_burst', owner: fighter.id, x, y, z });
       } else if (fighter.kind === 'tan') {
         const once = new Set();
@@ -781,7 +781,7 @@ class MatchRoom {
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
       cages: this.cages.map(cage => ({ id: cage.id, owner: cage.owner, x: cage.x, y: cage.y, z: cage.z, radius: cage.radius, t: cage.t })),
       rings: this.rings.map(ring => ({ id: ring.id, owner: ring.owner, x: ring.x, y: ring.y, z: ring.z, t: ring.t, hit: ring.hit.slice() })),
-      zones: this.zones.map(zone => ({ id: zone.id, owner: zone.owner, x: zone.x, y: zone.y, z: zone.z, r: zone.r, rot: zone.rot, square: zone.square, delay: zone.delay, t: zone.t, damage: zone.damage, label: zone.label, tall: zone.tall, once: zone.once ? [...zone.once] : null })),
+      zones: this.zones.map(zone => ({ id: zone.id, owner: zone.owner, x: zone.x, y: zone.y, z: zone.z, r: zone.r, rot: zone.rot, square: zone.square, delay: zone.delay, t: zone.t, damage: zone.damage, label: zone.label, tall: zone.tall, originAtCenter: zone.originAtCenter, once: zone.once ? [...zone.once] : null })),
       triangles: this.triangles.map(triangle => ({ id: triangle.id, owner: triangle.owner, x: triangle.x, y: triangle.y, z: triangle.z, angle: triangle.angle, distance: triangle.distance, full: triangle.full })),
       projectiles: this.projectiles.map(projectile => ({ id: projectile.id, type: projectile.type, owner: projectile.owner, x: projectile.x, y: projectile.y, z: projectile.z, angle: projectile.angle, distance: projectile.distance, totalDistance: projectile.totalDistance ?? projectile.distance, maxDistance: projectile.maxDistance, bounce: projectile.bounce ?? 0, empowered: !!projectile.empowered })),
       walls: this.walls.map(wall => ({ owner: wall.owner, x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, half: wall.half, h: wall.h, baseY: wall.baseY, expiresAt: wall.expiresAt })),
