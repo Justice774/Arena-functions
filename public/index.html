@@ -1310,7 +1310,8 @@ function makePeerRooms(){
           // Inputs are replaceable: while the socket is congested, keep sampling locally
           // and send the newest controls once the queue drains instead of replaying stale movement.
           if(serverMode&&ws.bufferedAmount>2048)return Promise.resolve(false);
-          const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0}:input;
+          const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0,
+            serverTime:Number.isFinite(latestState?.serverTime)?latestState.serverTime:undefined}:input;
           ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve(true);
         },
         sendState(state){
