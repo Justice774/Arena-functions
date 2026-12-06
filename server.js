@@ -253,6 +253,10 @@ wss.on('connection', ws => {
 
     const room = ws.room;
     if (!room) return;
+    if (msg.type === 'latency_ping') {
+      if (Number.isSafeInteger(msg.id) && msg.id >= 0) send(ws, { type:'latency_pong', id:msg.id });
+      return;
+    }
     if (msg.type === 'presence' && msg.presence && typeof msg.presence === 'object') {
       // Only accept plain, bounded JSON presence objects.
       const patch = msg.presence;
