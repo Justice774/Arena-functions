@@ -22,7 +22,7 @@ const start = gameScript.indexOf('function groundAt(');
 const end = gameScript.indexOf('function makeBody(');
 if (start < 0 || end <= start) throw new Error('Could not isolate arena geometry helpers');
 
-const sandbox = { blocks: [], walls: [] };
+const sandbox = { blocks: [], walls: [], ARENA: 24, clamp: (v,a,b) => Math.max(a,Math.min(b,v)) };
 vm.runInNewContext(
   gameScript.slice(start, end) +
   '\nglobalThis.__wallGeometry = { blocked, solidAt, wallBlocksSegment, solidBlocksSegment };',
