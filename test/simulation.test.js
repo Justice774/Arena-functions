@@ -456,7 +456,7 @@ test('class E/Q abilities apply server-owned defensive states', () => {
   assert.equal(root2.squared, 2);
   assert.ok(sin.shield > 1.2 && sin.boost > 1.2);
   assert.ok(sq.guard > 2.4);
-  assert.ok(exp.keep > 3.9);
+  assert.equal(exp.overdrive, 3);
   assert.ok(abs.absorb > 1.4);
   assert.ok(tan.echo > 3.9);
 });
@@ -531,12 +531,12 @@ test('eˣ basic attack launches a server projectile and applies heat damage on i
   room.step(STEP_SECONDS, 110);
   assert.equal(room.projectiles.length, 1);
   assert.equal(room.snapshot().projectiles.length, 1);
-  for (let i = 0; i < 7; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  for (let i = 0; i < 12; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.ok(target.hp < target.maxHp);
   assert.equal(room.projectiles.length, 0);
-  assert.equal(attacker.x_, 1);
-  assert.equal(attacker.lockId, target.id);
-  assert.ok(room.events.some(event => event.type === 'projectile_hit' && event.targetId === target.id));
+  assert.equal(attacker.heatStacks, 1);
+  assert.equal(attacker.heatTargetId, target.id);
+  assert.ok(room.events.some(event => event.type === 'heat_hit' && event.targetId === target.id));
 });
 
 test('eˣ projectile is stopped by a hostile wall before it can hit', () => {
@@ -550,53 +550,55 @@ test('eˣ projectile is stopped by a hostile wall before it can hit', () => {
   room.step(STEP_SECONDS, 110);
   for (let i = 0; i < 12; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(target.hp, target.maxHp);
-  assert.equal(room.events.some(event => event.type === 'projectile_hit'), false);
+  assert.equal(room.events.some(event => event.type === 'heat_hit'), false);
   assert.equal(room.projectiles.length, 0);
 });
 
-test('eˣ Q infection projectile applies timed pulses and spreads once to nearby fighters', () => {
-  const room = new MatchRoom({ id: 'room-exp-infection' });
-  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
-  const infected = room.addPlayer({ id: 'infected', kind: 'sin', x: 1.5, z: 0 });
-  const nearby = room.addPlayer({ id: 'nearby', kind: 'root2', x: 1.5, z: 2 });
-  room.start();
-  attacker.shield = 0; infected.shield = 0; nearby.shield = 0;
-  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
-  room.step(STEP_SECONDS, 110);
-  assert.equal(room.projectiles[0].type, 'infect');
-  for (let i = 0; i < 70; i++) room.step(STEP_SECONDS, 120 + i * 16);
-  assert.ok(infected.hp < infected.maxHp);
-  assert.ok(room.events.some(event => event.type === 'infection_pulse' && event.targetId === infected.id));
-  assert.ok(room.events.some(event => event.type === 'infection_spread' && event.targetId === nearby.id));
-  assert.ok(nearby.sick);
-});
-
-test('eˣ infection projectile is stopped by a hostile wall', () => {
-  const room = new MatchRoom({ id: 'room-exp-infection-wall' });
+test('eˣ Q creates a delayed ignition zone at the aimed point', () => {
+  const room = new MatchRoom({ id: 'room-exp-ignition' });
   const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
   room.start();
   attacker.shield = 0; target.shield = 0;
-  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
-  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.submitInput(attacker.id, input(1, { aimX: 1.5, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  for (let i = 0; i < 15; i++) room.step(STEP_SECONDS, 120 + i * 16);
-  assert.equal(target.sick, null);
-  assert.equal(room.events.some(event => event.type === 'infection'), false);
+  assert.equal(room.zones.length, 1);
+  assert.equal(room.zones[0].label, 'eˣ ignition');
+  assert.equal(room.zones[0].delay, 0.65);
+  assert.equal(target.hp, target.maxHp);
+  target.y = room.zones[0].y;
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'zone_hit' && event.targetId === target.id));
 });
 
-test('sin whip follows its curved instant path and can hit multiple fighters', () => {
+test('eˣ ignition zone damage is blocked by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-exp-ignition-wall' });
+  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 4, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  target.y = room.zones[0].y;
+  room.addBarrier({ ownerId: target.id, x: 4.5, z: 0, nx: 1, nz: 0, half: 3, baseY: target.y });
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
+});
+
+test('sin whip requires alignment with its curved path instead of sweeping a broad lane', () => {
   const room = new MatchRoom({ id: 'room-sin-whip' });
   const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: -2, z: 0 });
-  const first = room.addPlayer({ id: 'first', kind: 'root2', x: 1.5, z: 0 });
-  const second = room.addPlayer({ id: 'second', kind: 'sq', x: 2.5, z: 0 });
+  const aligned = room.addPlayer({ id: 'aligned', kind: 'root2', x: 1.5, z: 0 });
+  const dodged = room.addPlayer({ id: 'dodged', kind: 'sq', x: 2.5, z: 0 });
   room.start();
-  attacker.shield = 0; first.shield = 0; second.shield = 0;
+  attacker.shield = 0; aligned.shield = 0; dodged.shield = 0;
   room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  assert.ok(first.hp < first.maxHp);
-  assert.ok(second.hp < second.maxHp);
-  assert.equal(room.events.filter(event => event.type === 'whip_hit').length, 2);
+  assert.ok(aligned.hp < aligned.maxHp);
+  assert.equal(dodged.hp, dodged.maxHp);
+  assert.equal(room.events.filter(event => event.type === 'whip_hit').length, 1);
 });
 
 test('sin whip is stopped by a hostile 1/x wall', () => {
@@ -797,7 +799,7 @@ test('sin Q emits three expanding rings, each hitting a fighter once', () => {
   room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   room.step(STEP_SECONDS, 110);
   assert.equal(room.rings.length, 3);
-  for (let i = 0; i < 100; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  for (let i = 0; i < 110; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(room.events.filter(event => event.type === 'ring_hit' && event.targetId === target.id).length, 3);
   assert.ok(target.hp < target.maxHp - 25);
   assert.equal(room.rings.length, 0);
@@ -815,4 +817,118 @@ test('sin ring hits cannot damage through a hostile wall', () => {
   for (let i = 0; i < 100; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
+});
+
+
+test('sin basic whip has a narrow, dodgeable hit corridor', () => {
+  const room = new MatchRoom({ id: 'sin-narrow-hit' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 4 });
+  room.start();
+  attacker.face = 0;
+  target.y = attacker.y;
+  target.shield = 0;
+  const before = target.hp;
+  room.attackSinWhip(attacker);
+  assert.equal(target.hp, before, 'a target offset from the wave path should evade it');
+});
+
+test('sin basic whip still hits a target directly on the wave path', () => {
+  const room = new MatchRoom({ id: 'sin-precise-hit' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: Math.sin(4 * 1.8) * 0.9, z: 4 });
+  room.start();
+  attacker.face = 0;
+  target.y = attacker.y;
+  target.shield = 0;
+  const before = target.hp;
+  room.attackSinWhip(attacker);
+  assert.ok(target.hp < before, 'accurate alignment with the sinusoidal path should connect');
+});
+
+test('red heat shots are slower and narrower, and build a short target-specific combo', () => {
+  const room = new MatchRoom({ id: 'red-heat-combo' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 5 });
+  room.start();
+  attacker.face = 0;
+  attacker.input.aimX = 0;
+  attacker.input.aimZ = 10;
+  target.y = attacker.y;
+  target.shield = 0;
+  room.executeAction(attacker, { type: 'attack' });
+  assert.equal(room.projectiles[0].speed, 18);
+  assert.equal(room.projectiles[0].width, 0.62);
+  for (let i = 0; i < 20; i++) room.step(STEP_SECONDS, 100);
+  assert.equal(attacker.heatTargetId, target.id);
+  assert.equal(attacker.heatStacks, 1);
+  assert.ok(target.hp < target.maxHp);
+  const firstHitHp = target.hp;
+  room.executeAction(attacker, { type: 'attack' });
+  for (let i = 0; i < 20; i++) room.step(STEP_SECONDS, 100);
+  assert.equal(attacker.heatStacks, 2);
+  assert.ok(firstHitHp - target.hp > target.maxHp - firstHitHp,
+    'the second consecutive hit on the same target should deal more damage');
+
+});
+
+test('red Q creates a delayed, avoidable ignition zone at the aimed point', () => {
+  const room = new MatchRoom({ id: 'red-ignition-zone' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 10 });
+  room.start();
+  attacker.input.aimX = 0;
+  attacker.input.aimZ = 10;
+  target.shield = 0;
+  room.executeAction(attacker, { type: 'skillQ' });
+  assert.equal(room.zones.length, 1);
+  assert.equal(room.zones[0].delay, 0.65);
+  assert.equal(target.hp, target.maxHp);
+  target.y = room.zones[0].y;
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 100);
+  assert.ok(target.hp < target.maxHp, 'target that stays in the telegraphed zone should be hit');
+});
+
+test('red E empowers three heat shots and is represented in snapshots', () => {
+  const room = new MatchRoom({ id: 'red-overdrive' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp' });
+  room.start();
+  room.executeAction(attacker, { type: 'skillE' });
+  assert.equal(attacker.overdrive, 3);
+  assert.equal(room.snapshot().fighters.find(f => f.id === attacker.id).overdrive, 3);
+  room.executeAction(attacker, { type: 'attack' });
+  assert.equal(room.projectiles[0].empowered, true);
+  assert.equal(room.snapshot().projectiles[0].empowered, true);
+});
+
+test('red ignition damage is blocked by a hostile 1/x wall', () => {
+  const room = new MatchRoom({ id: 'red-ignition-wall' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 3, z: 0 });
+  room.start();
+  target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
+  assert.equal(room.applyDamage({
+    attackerId: attacker.id, targetId: target.id, amount: 30,
+    origin: { x: -1, y: target.y + 1, z: 0 }
+  }), false);
+  assert.equal(target.hp, target.maxHp);
+});
+
+
+test('sin Q ring uses a narrow radial hit band that a small positional error avoids', () => {
+  const room = new MatchRoom({ id: 'sin-ring-narrow-band' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0;
+  target.shield = 0;
+  target.y = attacker.y;
+  room.rings.push({ id: 1, owner: attacker.id, x: 0, y: attacker.y + 0.4, z: 0,
+    t: 2 / 9 - STEP_SECONDS, hit: [] });
+  room.updateRings(STEP_SECONDS);
+  assert.equal(target.hp, target.maxHp, 'being half a unit inside/outside the ring edge should miss');
+  room.rings[0].t = 1.5 / 9 - STEP_SECONDS;
+  room.updateRings(STEP_SECONDS);
+  assert.ok(target.hp < target.maxHp, 'standing on the ring edge should be hit');
 });
