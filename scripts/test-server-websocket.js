@@ -330,7 +330,7 @@ async function connect(port) {
     // server must close live WebSockets with 1012 so clients can reconnect.
     const shutdownProbe = await connect(port); sockets.push(shutdownProbe);
     const shutdownWelcome = waitFor(shutdownProbe, m => m.type === 'welcome');
-    send(shutdownProbe, { type: 'join', room: 'shutdown-probe', role: 'host', authoritative: true });
+    send(shutdownProbe, { type: 'join', room: 'arena-shutd', role: 'host', authoritative: true });
     await shutdownWelcome;
     const shutdownClose = new Promise(resolve => {
       shutdownProbe.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
