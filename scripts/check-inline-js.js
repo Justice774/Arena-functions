@@ -149,6 +149,9 @@ console.log('PASS: red sprout, growth field, surge and blue precision tuning');
 
 console.log('PASS: respawn safety, teleport landing validation and leap landing recovery');
 
+assert.match(gameScript,/const raw=Math\.hypot\(o\.x-f\.x,o\.z-f\.z\)\+o\.hp\*\.03;[\s\S]*?if\(raw>=best\) continue;[\s\S]*?const score=raw\+\(sees\(f,o\)\?0:8\)/,'bot target selection skips line-of-sight checks for candidates that cannot win');
+console.log('PASS: bot target selection avoids provably unnecessary line-of-sight checks');
+
 console.log('PASS: bot path completion does not stall or revert to blocked straight-line movement');
 
 // Bot navigation must use the same vertical wall clearance as fighter collision.
