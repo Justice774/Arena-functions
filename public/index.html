@@ -654,8 +654,24 @@ function reach(f,aim,max){
   }
   return {x:f.x,y:f.y,z:f.z};
 }
+function invWallPlacement(f){
+  const nx=Math.sin(f.face),nz=Math.cos(f.face),x=f.x+nx*2.4,z=f.z+nz*2.4,half=3,thickness=.15,baseY=f.y,h=f.y+2.6;
+  // Reject walls that would overlap arena bounds, solid cover, or another wall.
+  for(let d=-half;d<=half;d+=.3){
+    const px=x+nx*d,pz=z+nz*d;
+    if(Math.abs(px)>ARENA-.6||Math.abs(pz)>ARENA-.6) return null;
+    for(const b of blocks) if(b.h>baseY+.1&&px>b.x0-.2&&px<b.x1+.2&&pz>b.z0-.2&&pz<b.z1+.2) return null;
+    for(const w of walls){
+      const dx=px-w.x,dz=pz-w.z,wb=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
+      if(h>wb&&baseY<w.h&&Math.abs(dx*w.nx+dz*w.nz)<.35&&Math.abs(-dx*w.nz+dz*w.nx)<w.half+.2) return null;
+    }
+  }
+  return {x,z,nx,nz,half,baseY,h};
+}
 function skillE(f,aim){
   if(f.cde>0||!f.alive||f.leap||f.dash) return;
+  const invWall=f.kind==='inv'?invWallPlacement(f):null;
+  if(f.kind==='inv'&&!invWall) return;
   netAction('e',f,aim);
   f.cde=f.d.e[1];
   const k=f.kind;
@@ -667,10 +683,9 @@ function skillE(f,aim){
   if(k==='tan') f.echo=4;
   if(k==='abs') f.dash={t:0,a:f.face+.7,b:f.face-.7,dur:.34,speed:26,dmg:16,label:'излом',hit:new Set()};
   if(k==='inv'){
-    const nx=Math.sin(f.face),nz=Math.cos(f.face),x=f.x+nx*2.4,z=f.z+nz*2.4;
     const m=new THREE.Mesh(new THREE.BoxGeometry(6,2.6,.3),mat(f.d.color,{transparent:true,opacity:.6,emissive:f.d.color,emissiveIntensity:.4}));
-    m.position.set(x,f.y+1.3,z);m.rotation.y=f.face;scene.add(m);
-    walls.push({owner:f,x,z,nx,nz,half:3,baseY:f.y,h:f.y+2.6,t:4,mesh:m});
+    m.position.set(invWall.x,f.y+1.3,invWall.z);m.rotation.y=f.face;scene.add(m);
+    walls.push(Object.assign({owner:f,t:4,mesh:m},invWall));
   }
 }
 
