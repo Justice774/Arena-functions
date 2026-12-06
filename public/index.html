@@ -1394,7 +1394,7 @@ function hostStart(){
     const bots=Array.from({length:nbots},(_,i)=>({kind:pool[i%pool.length],name:`Бот ${i+1}`}));
     startMatch(()=>{player=addFighter(chosen,myNick(),false);});
     coop=together;
-    net.count={q:0,e:0,j:0};net.seq=0;net.matchId=null;net.inputSent=0;
+    net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.matchId=null;net.inputSent=0;
     net.room.startMatch({mode:$('mode').value,difficulty:+$('diff').value,coop:together,bots})
       .catch(error=>say(error.message||'Не удалось запустить матч'));
     say('Сервер запускает матч…');
