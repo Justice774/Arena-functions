@@ -1,0 +1,110 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { MatchRoom, STEP_SECONDS } = require('../src/simulation');
+
+const input = (seq, patch = {}) => ({
+  seq, mx: 0, mz: 0, aimX: 0, aimZ: 10,
+  attack: false, skillQ: false, skillE: false, jump: false, ...patch
+});
+const step = (room, count, start = 100) => {
+  for (let i = 0; i < count; i++) room.step(STEP_SECONDS, start + i * 1000 / 60);
+};
+
+test('eˣ basic sprout accelerates and deals distance-scaled damage on impact', () => {
+  const room = new MatchRoom({ id: 'red-sprout' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -5, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 0 });
+  room.start(); red.shield = 0; target.shield = 0;
+  room.submitInput(red.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.projectiles[0].type, 'sprout');
+  assert.ok(room.projectiles[0].speed > 5);
+  step(room, 40, 120);
+  const hit = room.events.find(event => event.type === 'sprout_hit');
+  assert.ok(hit, 'sprout should reach the target');
+  assert.ok(hit.damage > 5 && hit.damage <= 26);
+  assert.ok(target.hp < target.maxHp);
+});
+
+test('eˣ Q creates a delayed growing field that pulses and disappears', () => {
+  const room = new MatchRoom({ id: 'red-field' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 3, z: 0 });
+  room.start(); red.shield = 0; target.shield = 0;
+  room.submitInput(red.id, input(1, { aimX: 3, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.fields.length, 1);
+  assert.equal(target.hp, target.maxHp);
+  step(room, 60, 120);
+  assert.ok(room.events.some(event => event.type === 'field_tick' && event.targetId === target.id));
+  assert.ok(target.hp < target.maxHp);
+  step(room, 130, 1200);
+  assert.equal(room.fields.length, 0);
+});
+
+test('eˣ E has a speed surge followed by an attack-locking overheat', () => {
+  const room = new MatchRoom({ id: 'red-surge' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp' });
+  room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 4 });
+  room.start(); red.shield = 0;
+  room.submitInput(red.id, input(1, { actions: [{ seq: 1, type: 'skillE' }, { seq: 2, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(red.surge > 0, true);
+  assert.equal(red.overheat > 0, true);
+  assert.equal(room.projectiles.length, 0, 'cannot fire during the surge');
+  step(room, 100, 120);
+  assert.equal(red.surge, 0);
+  assert.ok(red.overheat > 1.2);
+  room.submitInput(red.id, input(2, { actions: [{ seq: 3, type: 'attack' }] }), 1800);
+  room.step(STEP_SECONDS, 1810);
+  assert.equal(room.projectiles.length, 0, 'cannot fire during overheat');
+});
+
+test('sin whip resolves after its telegraph and can be dodged before impact', () => {
+  const room = new MatchRoom({ id: 'blue-whip-dodge' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 3 });
+  room.start(); blue.shield = 0; target.shield = 0;
+  room.submitInput(blue.id, input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.whips.length, 1);
+  target.x = 3; target.z = 3;
+  step(room, 20, 120);
+  assert.equal(target.hp, target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'whip_end'));
+});
+
+test('sin whip hits only the first target in its narrow lane', () => {
+  const room = new MatchRoom({ id: 'blue-whip-first' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const first = room.addPlayer({ id: 'first', kind: 'root2', x: 0, z: 2 });
+  const second = room.addPlayer({ id: 'second', kind: 'sq', x: 0, z: 4 });
+  room.start(); blue.shield = 0; first.shield = 0; second.shield = 0;
+  room.submitInput(blue.id, input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  step(room, 20, 110);
+  assert.ok(first.hp < first.maxHp);
+  assert.equal(second.hp, second.maxHp);
+});
+
+test('sin directional Q arcs do not hit targets outside the aimed sector', () => {
+  const room = new MatchRoom({ id: 'blue-q-sector' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const outside = room.addPlayer({ id: 'outside', kind: 'root2', x: 3, z: 0 });
+  room.start(); blue.shield = 0; outside.shield = 0;
+  room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  step(room, 100, 110);
+  assert.equal(outside.hp, outside.maxHp);
+  assert.ok(room.rings.length === 0);
+});
+
+test('sin directional Q remains blocked by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'blue-q-wall' });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 2 });
+  room.start(); blue.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 1, nx: 1, nz: 0, half: 3, baseY: blue.y });
+  room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  step(room, 100, 110);
+  assert.equal(target.hp, target.maxHp);
+});
