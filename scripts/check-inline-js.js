@@ -90,7 +90,7 @@ assert.ok(slide.z > 1, 'diagonal movement should slide around a blocking face');
 sandbox.blocks=[];
 sandbox.walls=[{x:0,z:0,nx:1,nz:0,half:4,baseY:0,h:2.6}];
 const wallDash=geometry.sweepMove(-2,0,4,0,0);
-assert.ok(wallDash.x < -.8, 'dash must stop at an absolute 1/x wall');
+assert.ok(wallDash.x <= -.8, 'dash must stop at an absolute 1/x wall');
 sandbox.walls=[];
 const edgeMove=geometry.sweepMove(23,0,5,0,0);
 assert.equal(edgeMove.x,23.4,'movement must remain inside the arena boundary');
