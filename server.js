@@ -70,11 +70,12 @@ function routeInput(room, ws, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   if (JSON.stringify(input).length > 2048) return;
   if (room.authoritative) {
+    const accepted = room.game.submitInput(ws.clientId, input, performance.now());
+    if (!accepted) return;
     if (Number.isSafeInteger(input.eventAck) && input.eventAck >= (ws.lastEventAck || 0) &&
         room.game.match && input.eventAck <= room.game.match.eventSeq) {
       ws.lastEventAck = input.eventAck;
     }
-    room.game.submitInput(ws.clientId, input, performance.now());
     return;
   }
   if (ws === room.host) return;
