@@ -31,9 +31,11 @@ let snapshots = 0;
 let maxSnapshotBytes = 0;
 let maxRoomAdvanceMs = 0;
 let totalDroppedMs = 0;
+const frameDurations = [];
 const scheduledRooms = new Map(rooms.map(room => [room.id, { authoritative: true, game: room }]));
 
 for (let frame = 1; frame <= FRAMES; frame++) {
+  const frameStarted = performance.now();
   const now = frame * (1000 / 60);
   for (let r = 0; r < ROOM_COUNT; r++) {
     const room = rooms[r];
@@ -60,9 +62,13 @@ for (let frame = 1; frame <= FRAMES; frame++) {
   totalSteps += frameMetrics.totalSteps;
   totalDroppedMs += frameMetrics.totalDroppedMs;
   maxRoomAdvanceMs = Math.max(maxRoomAdvanceMs, frameMetrics.maxRoomAdvanceMs);
+  frameDurations.push(performance.now() - frameStarted);
 }
 
 const elapsedMs = performance.now() - started;
+frameDurations.sort((a, b) => a - b);
+const p95FrameMs = frameDurations[Math.floor((frameDurations.length - 1) * 0.95)] || 0;
+const maxFrameMs = frameDurations[frameDurations.length - 1] || 0;
 for (let r = 0; r < ROOM_COUNT; r++) {
   const room = rooms[r];
   assert.ok(room.match.tick >= FRAMES - 2,
@@ -82,6 +88,9 @@ console.log('MULTIROOM LOAD: rooms=' + ROOM_COUNT +
   ', snapshots=' + snapshots +
   ', maxSnapshotBytes=' + maxSnapshotBytes +
   ', elapsedMs=' + elapsedMs.toFixed(2) +
+  ', avgFrameMs=' + (elapsedMs / FRAMES).toFixed(3) +
+  ', p95FrameMs=' + p95FrameMs.toFixed(3) +
+  ', maxFrameMs=' + maxFrameMs.toFixed(3) +
   ', maxRoomAdvanceMs=' + maxRoomAdvanceMs.toFixed(3) +
   ', droppedSimulationMs=' + totalDroppedMs.toFixed(3) +
   ', aggregateTicksPerSecond=' + (totalSteps * 1000 / elapsedMs).toFixed(0));
