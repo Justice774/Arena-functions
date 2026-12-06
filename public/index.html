@@ -935,6 +935,7 @@ function localInput(){
 }
 function useSkill(id){
   if(state!=='play'||menuOpen()) return;
+  if(net&&net.serverMode){net.count[id]++;return;}
   if(net&&net.role==='client'){net.count[id]++;return;}
   (id==='q'?skillQ:skillE)(player,aimTarget());
 }
@@ -1198,13 +1199,15 @@ function frame(now){
     const updateStart=perfEnabled?performance.now():0;
     time+=dt;
     updateAim();
+    const serverMode=net&&net.serverMode;
     const client=net&&net.role==='client';
-    if(client) clientStep(dt);
+    if(serverMode) serverStep(dt);
+    else if(client) clientStep(dt);
     else for(const f of fighters){updateFighter(f,dt);if(state!=='play') break;}
     updateEffects(dt);
     drawHud(dt);
-    if(!client&&mode==='time'&&state==='play'){left=Math.max(0,left-dt);if(left===0) timeUp();}
-    if(net&&!client) hostSend();
+    if(!serverMode&&!client&&mode==='time'&&state==='play'){left=Math.max(0,left-dt);if(left===0) timeUp();}
+    if(net&&!serverMode&&!client) hostSend();
     const far=camera.aspect<1?1.35:1;
     camPos.set(player.x,player.y+17*far,player.z+14*far);camLook.set(player.x,player.y,player.z-1);
     camera.position.lerp(camPos,Math.min(1,dt*7));
@@ -1214,6 +1217,7 @@ function frame(now){
     aimLine.position.set(player.x,player.y+1,player.z);aimLine.rotation.y=player.face;
     if(perfEnabled) updateMs=performance.now()-updateStart;
   }else if(state==='menu'){
+    if(net&&net.serverMode&&net.room.latestState()) serverStep(0);
     const a=now/9000;camera.position.set(Math.sin(a)*42,26,Math.cos(a)*42);camera.lookAt(0,0,0);
   }
   const drawStart=perfEnabled?performance.now():0;
@@ -1367,9 +1371,9 @@ function lobbyTick(){
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
   send({nick:myNick(),kind:chosen});
-  if(net.serverMode&&latest){serverStep(0);if(net.isOwner){$('coopLabel').hidden=$('settings').hidden=false;return;}}
-  if(net.isOwner) return;
   const now=performance.now(),host=hostPeer(),latest=net.room.latestState();
+  if(net.serverMode&&latest){serverStep(0);net.isOwner=net.room.isOwner();if(net.isOwner){$('coopLabel').hidden=$('settings').hidden=false;return;}}
+  if(net.isOwner) return;
   if(host){net.hostSeen=now;net.found=true;if(latest)readHost(latest);}
   else if(now-net.hostSeen>(net.found?4000:7000)){
     const msg=net.found?'Хост вышел из игры.':'Команда с таким кодом не найдена. Проверь код и то, что хост в игре.';
@@ -1466,6 +1470,7 @@ function readHost(g){
   net.game=g;
 }
 function clientStep(dt){
+  if(net.serverMode) return serverStep(dt);
   const host=hostPeer(),latest=net.room.latestState();
   if(host&&latest) readHost(latest);
   const g=net.game;if(!g) return;
@@ -1492,7 +1497,70 @@ function clientStep(dt){
   }
   sendInput();
 }
+function serverStep(dt){
+  const snapshot=net.room.latestState();
+  if(!snapshot||!snapshot.state) return;
+  const g=snapshot.state;
+  const selfId=net.room.peers().find(p=>p.sameTab)?.peer;
+  if(g.matchId&&net.matchId!==g.matchId){
+    net.matchId=g.matchId;net.count={q:0,e:0,j:0};net.seq=0;net.inputSent=0;
+    startMatch(()=>{
+      for(const v of g.fighters||[]){
+        const f=addFighter(kindOf(v.kind),clean(v.name)||'Игрок',!!v.bot);
+        f.team=num(v.team);f.serverId=v.id;f.clientId=v.clientId||null;
+        if(v.clientId===selfId) player=f;
+      }
+    });
+    coop=!!g.coop;mode=g.mode==='time'?'time':'frags';
+  }
+  if(!net.matchId||net.matchId!==g.matchId) return;
+  net.game=g;coop=!!g.coop;mode=g.mode==='time'?'time':'frags';
+  time=num(g.elapsed);left=Math.max(0,num(g.timeLimit)-time);
+  for(const v of g.fighters||[]){
+    let f=fighters.find(x=>x.serverId===v.id);
+    if(!f) continue;
+    const x=num(v.x),y=num(v.y),z=num(v.z),face=num(v.face);
+    if(!f.placed||Math.hypot(x-f.x,z-f.z)>4){f.x=x;f.y=y;f.z=z;f.placed=true;}
+    Object.assign(f,{
+      tx:x,ty:y,tz:z,tface:face,hp:num(v.hp),alive:!!v.alive,kills:num(v.kills),
+      deaths:num(v.deaths),dead:num(v.dead),cd:num(v.cd),cdq:num(v.cdq),cde:num(v.cde),
+      shield:num(v.shield),guard:num(v.guard),absorb:num(v.absorb),boost:num(v.boost),
+      keep:num(v.keep),held:num(v.held),squared:num(v.squared),series:num(v.series),
+      seriesT:num(v.seriesT),x_:num(v.x_),surge:num(v.surge),overheat:num(v.overheat),
+      gone:!!v.gone,leap:null,dash:null
+    });
+    f.mesh.g.visible=!!v.alive;
+  }
+  const k=Math.min(1,Math.max(0,dt)*14);
+  for(const f of fighters){
+    if(f.tx===undefined) continue;
+    f.x+=(f.tx-f.x)*k;f.y+=(f.ty-f.y)*k;f.z+=(f.tz-f.z)*k;
+    const d=f.tface-f.face;f.face+=Math.atan2(Math.sin(d),Math.cos(d))*k;
+  }
+  if(g.finished&&state==='play'){
+    const w=g.winnerId?fighters.find(f=>f.serverId===g.winnerId)||null:
+      g.winnerTeam!==null&&g.winnerTeam!==undefined?fighters.find(f=>f.team===g.winnerTeam)||null:null;
+    finish(w);
+    return;
+  }
+  if(state==='play'&&dt>0&&player) sendInput();
+}
 function sendInput(){
+  if(net&&net.serverMode){
+    const now=performance.now();
+    if(now-net.inputSent<33||!player||!player.serverId) return;
+    net.inputSent=now;
+    const inp=localInput();
+    if(inp.jump) net.count.j++;
+    if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
+    net.seq++;
+    net.room.sendInput({
+      seq:net.seq,mx:round(inp.mx),mz:round(inp.mz),aiming:!!inp.aiming,
+      fire:!!inp.fire,aim:{x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z)},
+      q:net.count.q,e:net.count.e,jump:net.count.j
+    }).catch(()=>{});
+    return;
+  }
   const now=performance.now();
   if(now-net.inputSent<33) return;
   net.inputSent=now;
