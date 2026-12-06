@@ -1278,7 +1278,7 @@ function makePeerRooms(){
       const clearResume=()=>{try{localStorage.removeItem(resumeKey);}catch(e){}resumeToken=null;};
       const stopLatencyProbe=()=>{if(pingTimer!==null)clearInterval(pingTimer);pingTimer=null;pingSent.clear();};
       const startLatencyProbe=socket=>{
-        stopLatencyProbe();
+        stopLatencyProbe();rttMs=null;rttJitterMs=0;
         const probe=()=>{
           if(closed||!connected||socket!==ws||socket.readyState!==WebSocket.OPEN)return;
           const id=++pingSeq,at=performance.now();
@@ -1373,7 +1373,7 @@ function makePeerRooms(){
         get inputCounters(){return inputCounters;},
         get resumed(){return resumedSession;},
         get isConnected(){return connected;},
-        networkStats(){return {rttMs:rttMs===null?null:Math.round(rttMs),jitterMs:Math.round(rttJitterMs)};},
+        networkStats(){return {rttMs:!connected||rttMs===null?null:Math.round(rttMs),jitterMs:connected?Math.round(rttJitterMs):0};},
         isOwner(){return selfIsOwner;},
         onStatus(fn){if(typeof fn==='function')statusListeners.add(fn);return()=>statusListeners.delete(fn);},
         onReconnect(fn){if(typeof fn==='function')reconnectListeners.add(fn);return()=>reconnectListeners.delete(fn);},
