@@ -21,6 +21,7 @@ select,.btn{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a43
 .hint{color:#8c95c0;text-align:center;max-width:640px}
 [hidden]{display:none!important}
 #score{position:fixed;top:10px;left:10px;background:#0009;padding:8px 12px;border-radius:10px;min-width:170px;pointer-events:none}
+#netStatus{position:fixed;top:105px;left:10px;background:#0009;padding:5px 9px;border-radius:8px;color:#cbd5ff;font-size:12px;pointer-events:none}
 #score div{display:flex;justify-content:space-between;gap:16px}
 #graphBox{position:fixed;top:10px;right:10px;background:#0009;border-radius:10px;padding:8px;pointer-events:none;text-align:center}
 #graph{display:block;width:180px;height:110px}
@@ -55,6 +56,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <div id="labels"></div>
 <div id="hud" hidden>
   <div id="score"></div>
+<div id="netStatus" hidden></div>
   <div id="graphBox"><canvas id="graph" width="360" height="220"></canvas><div id="graphText"></div></div>
   <div id="feed"></div>
   <div id="respawn"></div>
@@ -1152,6 +1154,13 @@ function drawHud(dt){
   for(const k in cds) $('sk-'+k).querySelector('i').style.height=clamp(cds[k],0,1)*100+'%';
   $('respawn').textContent=p.alive?'':`Возрождение через ${Math.ceil(p.dead)}`;
   hudT-=dt;if(hudT>0) return;hudT=.1;
+  const stats=net&&net.serverMode&&net.room&&typeof net.room.networkStats==='function'
+    ?net.room.networkStats():null;
+  $('netStatus').hidden=!stats;
+  if(stats){
+    const rtt=stats.rttMs===null?'—':stats.rttMs+' мс';
+    $('netStatus').textContent='RTT '+rtt+' · джиттер '+stats.jitterMs+' мс · очередь '+stats.bufferedBytes+' Б · пропуски '+stats.inputBackpressureDrops;
+  }
   const sec=Math.ceil(left),clock=`${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`;
   $('score').innerHTML=`<b>${mode==='time'?'Осталось '+clock:'До '+(coop?GOAL*2:GOAL)+' фрагов'}</b>${coop?`<div><span>Команда ${teamKills(1)} : ${teamKills(2)} Боты</span></div>`:''}`+ranking()
     .map(f=>`<div style="color:${f.d.color}"><span>${f.name}</span><b>${f.kills}</b></div>`).join('');
