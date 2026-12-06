@@ -105,13 +105,38 @@ function reachableBeforeWall(fighter, aim, maxDistance, state) {
 function startAbility(fighter, key, aim, state) {
   if (!fighter || !state || !fighter.alive || fighter.leap || fighter.dash ||
       (key !== 'q' && key !== 'e')) return false;
-  if (fighter.kind !== 'exp' && fighter.kind !== 'sin') return false;
+  if (!['root2','sq','exp','sin'].includes(fighter.kind)) return false;
   const cooldownKey = key === 'q' ? 'cdq' : 'cde';
   if (fighter[cooldownKey] > 0) return false;
   const abilityCooldown = fighter.d && fighter.d[key] && fighter.d[key][1];
   if (!Number.isFinite(abilityCooldown) || abilityCooldown <= 0) return false;
   fighter[cooldownKey] = abilityCooldown;
 
+  if (fighter.kind === 'root2' && key === 'q') {
+    const point = aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)
+      ? clampAim(fighter, aim, 10, state) : { x: fighter.x, y: fighter.y, z: fighter.z };
+    state.effects.push({
+      type: 'cage', owner: fighter, x: point.x, y: point.y, z: point.z,
+      radius: 2.55, t: 0
+    });
+    return true;
+  }
+  if (fighter.kind === 'root2' && key === 'e') {
+    fighter.squared = 2;
+    return true;
+  }
+  if (fighter.kind === 'sq' && key === 'q') {
+    const point = reach(fighter, aim, 13, state);
+    fighter.leap = {
+      x0: fighter.x, y0: fighter.y, z0: fighter.z,
+      x1: point.x, y1: point.y, z1: point.z, t: 0, T: 0.8
+    };
+    return true;
+  }
+  if (fighter.kind === 'sq' && key === 'e') {
+    fighter.guard = 2.5;
+    return true;
+  }
   if (fighter.kind === 'exp' && key === 'q') {
     const point = reachableBeforeWall(fighter, aim, 10, state);
     if (!point) return true;
@@ -194,6 +219,22 @@ function stepZone(effect, state, dt) {
   return true;
 }
 
+
+function reach(fighter, aim, maxDistance, state) {
+  if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) {
+    return { x: fighter.x, y: fighter.y, z: fighter.z };
+  }
+  const dx = aim.x - fighter.x, dz = aim.z - fighter.z;
+  const length = Math.hypot(dx, dz) || 1;
+  for (let distance = Math.min(length, maxDistance); distance > 0; distance -= 0.4) {
+    const x = Math.max(-23, Math.min(23, fighter.x + dx / length * distance));
+    const z = Math.max(-23, Math.min(23, fighter.z + dz / length * distance));
+    const y = state.arena.geometry.groundAt(x, z, 0.55, 20);
+    if (!state.arena.geometry.blocked(x, z, y) && y <= fighter.y + 3.3) return { x, y, z };
+  }
+  return { x: fighter.x, y: fighter.y, z: fighter.z };
+}
+
 function stepSprout(effect, state, dt) {
   const owner = effect.owner;
   effect.t += dt;
@@ -252,6 +293,28 @@ function stepWhip(effect, state) {
   return effect.t >= effect.duration + 0.2;
 }
 
+
+function stepCage(effect, state, dt) {
+  effect.t += dt;
+  const owner = effect.owner;
+  const origin = { x: effect.x, y: effect.y, z: effect.z };
+  if (effect.t > 0.3 && effect.t < 1.1) {
+    for (const target of state.fighters) {
+      if (!isEnemy(owner, target) || Math.abs(target.y - effect.y) >= 2 ||
+          Math.hypot(target.x - effect.x, target.z - effect.z) >= effect.radius ||
+          state.arena.geometry.solidBlocksSegment(origin, target)) continue;
+      target.held = 0.1;
+    }
+  }
+  if (effect.t < 1.1) return false;
+  for (const target of state.fighters) {
+    if (!isEnemy(owner, target) || Math.abs(target.y - effect.y) >= 2 ||
+        Math.hypot(target.x - effect.x, target.z - effect.z) >= effect.radius) continue;
+    applyDamage(target, 40, owner, damageOptions(state, owner, origin));
+  }
+  return true;
+}
+
 function stepField(effect, state, dt) {
   const owner = effect.owner;
   if (!owner.alive) return true;
@@ -305,6 +368,7 @@ function stepCombatEffects(state, dt) {
     const effect = state.effects[i];
     let done = false;
     if (effect.type === 'triangle') done = stepTriangle(effect, state, dt);
+    else if (effect.type === 'cage') done = stepCage(effect, state, dt);
     else if (effect.type === 'zone') done = stepZone(effect, state, dt);
     else if (effect.type === 'sprout') done = stepSprout(effect, state, dt);
     else if (effect.type === 'field') done = stepField(effect, state, dt);
