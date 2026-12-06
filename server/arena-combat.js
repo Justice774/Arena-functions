@@ -19,7 +19,7 @@ function startBasicAttack(fighter, aim, state) {
       fighter.leap || fighter.dash) return false;
   if (fighter.kind === 'exp' && (fighter.surge > 0 || fighter.overheat > 0)) return false;
 
-  if (!['root2','sq','exp','sin'].includes(fighter.kind)) return false;
+  if (!['root2','sq','exp','sin','inv','abs','tan'].includes(fighter.kind)) return false;
   void aim;
   fighter.cd = fighter.d.rate * (fighter.boost > 0 ? 0.6 : 1);
 
@@ -44,6 +44,26 @@ function startBasicAttack(fighter, aim, state) {
       radius: [0.9, 1.4, 2.3][n - 1], delay: 0.55,
       damage: [16, 24, 44][n - 1], tall: n * 1.5, square: true, t: 0
     });
+    return true;
+  }
+  if (fighter.kind === 'inv') {
+    resolvePull(fighter, state);
+    return true;
+  }
+  if (fighter.kind === 'abs') {
+    for (const side of [-1, 1]) {
+      state.effects.push({
+        type: 'spear', owner: fighter, x: fighter.x, y: fighter.y, z: fighter.z,
+        angle: fighter.face + side * 0.09, distance: 0.6, totalDistance: 0,
+        maxDistance: 14, speed: fighter.d.fly || 24, width: 0.95,
+        bounce: 2, hit: new Set()
+      });
+    }
+    return true;
+  }
+  if (fighter.kind === 'tan') {
+    addPillars(state, fighter, fighter.face, 0.33, null);
+    if (fighter.echo > 0) addPillars(state, fighter, fighter.face, 1.05, null);
     return true;
   }
   if (fighter.kind === 'exp') {
@@ -209,6 +229,68 @@ function clampAim(fighter, aim, maxDistance, state) {
   const x = Math.max(-23.5, Math.min(23.5, fighter.x + dx * scale));
   const z = Math.max(-23.5, Math.min(23.5, fighter.z + dz * scale));
   return { x, z, y: state.arena.geometry.groundAt(x, z, 0.1, 20) };
+}
+
+
+function resolvePull(owner, state) {
+  const nx = Math.sin(owner.face), nz = Math.cos(owner.face);
+  for (let distance = 0.9; distance <= 11; distance += 0.3) {
+    const x = owner.x + nx * distance, z = owner.z + nz * distance;
+    if (state.arena.geometry.solidAt(x, owner.y + 1, z, owner)) return false;
+    for (const target of state.fighters) {
+      if (!isEnemy(owner, target) || target.shield > 0 ||
+          Math.abs(target.y - owner.y) > 2.2 ||
+          Math.hypot(target.x - x, target.z - z) > 1.05) continue;
+      const actualDistance = Math.max(1, Math.hypot(target.x - owner.x, target.z - owner.z));
+      const result = applyDamage(target,
+        Math.max(7, Math.min(28, 70 / actualDistance)), owner,
+        damageOptions(state, owner));
+      if (result.applied && target.alive) {
+        const pullDistance = Math.min(2.2, Math.max(0, actualDistance - 1.6));
+        const nextX = target.x - (target.x - owner.x) / actualDistance * pullDistance;
+        const nextZ = target.z - (target.z - owner.z) / actualDistance * pullDistance;
+        if (!state.arena.geometry.blocked(nextX, nextZ, target.y)) {
+          target.x = nextX;
+          target.z = nextZ;
+        }
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+function stepSpear(effect, state, dt) {
+  let remaining = effect.speed * dt;
+  while (remaining > 1e-9) {
+    const step = Math.min(0.3, remaining);
+    remaining -= step;
+    const nx = Math.sin(effect.angle), nz = Math.cos(effect.angle);
+    const oldDistance = effect.distance;
+    effect.distance += step;
+    effect.totalDistance += step;
+    const ox = effect.x + nx * oldDistance, oz = effect.z + nz * oldDistance;
+    const px = effect.x + nx * effect.distance, pz = effect.z + nz * effect.distance;
+    if (state.arena.geometry.solidAt(px, effect.y + 1, pz, effect.owner)) {
+      if (effect.bounce <= 0) return true;
+      effect.bounce--;
+      const sideX = state.arena.geometry.solidAt(px, effect.y + 1, oz, effect.owner) &&
+        !state.arena.geometry.solidAt(ox, effect.y + 1, pz, effect.owner);
+      effect.angle = sideX ? -effect.angle : Math.PI - effect.angle;
+      effect.x = ox; effect.z = oz; effect.distance = 0;
+      effect.hit.clear();
+      continue;
+    }
+    for (const target of state.fighters) {
+      if (!isEnemy(effect.owner, target) || effect.hit.has(target) ||
+          target.shield > 0 || Math.abs(target.y - effect.y) > 2.2 ||
+          Math.hypot(target.x - px, target.z - pz) > effect.width) continue;
+      effect.hit.add(target);
+      applyDamage(target, 13, effect.owner, damageOptions(state, effect.owner));
+    }
+    if (effect.totalDistance >= effect.maxDistance) return true;
+  }
+  return false;
 }
 
 function stepTriangle(effect, state, dt) {
@@ -451,7 +533,8 @@ function stepCombatEffects(state, dt) {
   for (let i = state.effects.length - 1; i >= 0; i--) {
     const effect = state.effects[i];
     let done = false;
-    if (effect.type === 'triangle') done = stepTriangle(effect, state, dt);
+    if (effect.type === 'spear') done = stepSpear(effect, state, dt);
+    else if (effect.type === 'triangle') done = stepTriangle(effect, state, dt);
     else if (effect.type === 'cage') done = stepCage(effect, state, dt);
     else if (effect.type === 'zone') done = stepZone(effect, state, dt);
     else if (effect.type === 'sprout') done = stepSprout(effect, state, dt);
