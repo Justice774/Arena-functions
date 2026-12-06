@@ -88,6 +88,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   third.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
     resumed: true, resumeToken: 'b'.repeat(64), peers: [], lastInputSeq: 12, inputCounters: { q: 5, e: 2, jump: 8 } }) });
   assert.equal(room.isConnected, true);
+  assert.equal(room.networkStats().rttMs, null, 'reconnect does not present the previous socket RTT as a fresh sample');
   assert.equal(recovered.lastInputSeq, 12, 'server acknowledgement is passed back to game loop');
   assert.equal(recovered.inputCounters.jump, 8, 'ability counters are restored');
   assert.equal(storage.get('arena.resume.arena-abcde'), 'b'.repeat(64), 'rotated token replaces the consumed token');
