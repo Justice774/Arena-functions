@@ -816,3 +816,92 @@ test('sin ring hits cannot damage through a hostile wall', () => {
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'damage' && event.targetId === target.id), false);
 });
+
+
+test('sin basic whip has a narrow, dodgeable hit corridor', () => {
+  const room = new MatchRoom({ id: 'sin-narrow-hit' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 4 });
+  room.start();
+  attacker.face = 0;
+  target.y = attacker.y;
+  target.shield = 0;
+  const before = target.hp;
+  room.attackSinWhip(attacker);
+  assert.equal(target.hp, before, 'a target offset from the wave path should evade it');
+});
+
+test('sin basic whip still hits a target directly on the wave path', () => {
+  const room = new MatchRoom({ id: 'sin-precise-hit' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: Math.sin(4 * 1.8) * 0.9, z: 4 });
+  room.start();
+  attacker.face = 0;
+  target.y = attacker.y;
+  target.shield = 0;
+  const before = target.hp;
+  room.attackSinWhip(attacker);
+  assert.ok(target.hp < before, 'accurate alignment with the sinusoidal path should connect');
+});
+
+test('red heat shots are slower and narrower, and build a short target-specific combo', () => {
+  const room = new MatchRoom({ id: 'red-heat-combo' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 5 });
+  room.start();
+  attacker.face = 0;
+  attacker.input.aimX = 0;
+  attacker.input.aimZ = 10;
+  target.y = attacker.y;
+  target.shield = 0;
+  room.executeAction(attacker, { type: 'attack' });
+  assert.equal(room.projectiles[0].speed, 18);
+  assert.equal(room.projectiles[0].width, 0.62);
+  for (let i = 0; i < 20; i++) room.step(STEP_SECONDS, 100);
+  assert.equal(attacker.heatTargetId, target.id);
+  assert.equal(attacker.heatStacks, 1);
+  assert.ok(target.hp < target.maxHp);
+});
+
+test('red Q creates a delayed, avoidable ignition zone at the aimed point', () => {
+  const room = new MatchRoom({ id: 'red-ignition-zone' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 10 });
+  room.start();
+  attacker.input.aimX = 0;
+  attacker.input.aimZ = 10;
+  target.shield = 0;
+  room.executeAction(attacker, { type: 'skillQ' });
+  assert.equal(room.zones.length, 1);
+  assert.equal(room.zones[0].delay, 0.65);
+  assert.equal(target.hp, target.maxHp);
+  target.y = room.zones[0].y;
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 100);
+  assert.ok(target.hp < target.maxHp, 'target that stays in the telegraphed zone should be hit');
+});
+
+test('red E empowers three heat shots and is represented in snapshots', () => {
+  const room = new MatchRoom({ id: 'red-overdrive' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp' });
+  room.start();
+  room.executeAction(attacker, { type: 'skillE' });
+  assert.equal(attacker.overdrive, 3);
+  assert.equal(room.snapshot().fighters.find(f => f.id === attacker.id).overdrive, 3);
+  room.executeAction(attacker, { type: 'attack' });
+  assert.equal(room.projectiles[0].empowered, true);
+  assert.equal(room.snapshot().projectiles[0].empowered, true);
+});
+
+test('red ignition damage is blocked by a hostile 1/x wall', () => {
+  const room = new MatchRoom({ id: 'red-ignition-wall' });
+  const attacker = room.addPlayer({ id: 'red', kind: 'exp', x: -3, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 3, z: 0 });
+  room.start();
+  target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
+  assert.equal(room.applyDamage({
+    attackerId: attacker.id, targetId: target.id, amount: 30,
+    origin: { x: -1, y: target.y + 1, z: 0 }
+  }), false);
+  assert.equal(target.hp, target.maxHp);
+});
