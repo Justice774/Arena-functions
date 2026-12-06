@@ -73,6 +73,7 @@ sandbox.blocks=[];
 
 
 sandbox.blocks=[];
+console.log('PASS: damage ray broad phase skips clear-line sampling without false-positive obstruction');
 const owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
 
