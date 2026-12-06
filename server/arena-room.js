@@ -60,7 +60,13 @@ class ArenaRoom {
   }
 
   startMatch(requesterId, settings = {}) {
-    if (this.stopped || this.runtime || requesterId !== this.ownerId || !this.players.size) return false;
+    if (this.stopped || requesterId !== this.ownerId || !this.players.size) return false;
+    if (this.runtime && !this.match.finished) return false;
+    if (this.runtime) {
+      this.runtime.stop();
+      this.runtime = null;
+      this.match = null;
+    }
     const playerEntries = [...this.players.values()];
     const requestedBots = Array.isArray(settings.bots) ? settings.bots : [];
     const botRoster = requestedBots.slice(0, MAX_ROOM_PLAYERS - playerEntries.length)
