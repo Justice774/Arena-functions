@@ -49,7 +49,9 @@ assert.equal(attacker.kills, 1);
 assert.equal(attacker.hp, 90, 'kill heals attacker by 30');
 
 const arena = createArena();
-stepLifecycle(target, 2.9, { fighters: [attacker, target], arena, random: () => 0.5 });
+for (let i = 0; i < 29; i++) {
+  stepLifecycle(target, 0.1, { fighters: [attacker, target], arena, random: () => 0.5 });
+}
 assert.equal(target.alive, false, 'respawn waits for the full death timer');
 stepLifecycle(target, 0.1, { fighters: [attacker, target], arena, random: () => 0.5 });
 assert.equal(target.alive, true);
@@ -64,6 +66,17 @@ assert.equal(respawned.alive, true);
 
 const friendly = createFighterState({ id: 'c2', team: 1, descriptor });
 assert.equal(applyDamage(friendly, 20, attacker).reason, 'friendly_fire');
+assert.equal(applyDamage(attacker, 20, attacker).reason, 'self_hit',
+  'a fighter cannot damage itself through the shared damage resolver');
+const unassignedTeam = createFighterState({ id: 'solo', descriptor });
+assert.equal(unassignedTeam.team, null, 'missing team identity must not silently become team zero');
+unassignedTeam.shield = 0;
+assert.equal(applyDamage(unassignedTeam, 10, attacker).applied, true,
+  'unassigned fighters are not accidentally treated as teammates');
+const overflowTarget = createFighterState({ id: 'overflow', team: 2, descriptor });
+overflowTarget.shield = 0;
+assert.equal(applyDamage(overflowTarget, Number.MAX_VALUE, { ...attacker, d: { m: 2 } }).reason, 'invalid_damage');
+assert.equal(overflowTarget.hp, overflowTarget.maxHp, 'overflowing damage is rejected without corrupting health');
 
 const blocked = createFighterState({ id: 'd', team: 2, descriptor });
 blocked.shield = 0;
@@ -74,6 +87,11 @@ bot.shield = 0;
 hit = applyDamage(bot, 20, { ...attacker, bot: true }, { botDamageScale: [0.55, 0.75, 1], difficulty: 1 });
 assert.ok(Math.abs(hit.damage - 20 * descriptor.m * 0.75) < 1e-9,
   'bot damage difficulty multiplier is applied');
+const defaultBotTarget = createFighterState({ id: 'bot-default', team: 2, descriptor });
+defaultBotTarget.shield = 0;
+hit = applyDamage(defaultBotTarget, 20, { ...attacker, bot: true });
+assert.ok(Math.abs(hit.damage - 20 * descriptor.m * 0.75) < 1e-9,
+  'bot damage uses the medium-difficulty default when no explicit scale is supplied');
 
 assert.throws(() => stepLifecycle(target, 0.2), RangeError);
 console.log('PASS: server fighter creation, regen, damage modifiers, death, respawn and spawn selection');
