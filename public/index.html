@@ -1505,9 +1505,10 @@ function clientStep(dt){
 function replayServerEvents(events){
   for(const ev of events){
     if(!ev||!Number.isSafeInteger(ev.seq)||ev.seq<=net.eventSeq) continue;
-    net.eventSeq=ev.seq;
     const f=fighters.find(x=>x.serverId===ev.fighterId);
-    if(!f) continue;
+    // Do not acknowledge an event until its owner exists locally and it can be replayed.
+    if(!f) break;
+    net.eventSeq=ev.seq;
     const aim=ev.aim||{x:f.x,y:f.y,z:f.z};
     Object.assign(f,{
       face:num(ev.face),squared:num(ev.squared),series:num(ev.series),
