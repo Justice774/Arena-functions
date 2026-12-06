@@ -56,7 +56,13 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const second = FakeWebSocket.instances[1];
   second.open();
   assert.equal(second.sent[0].resumeToken, 'a'.repeat(64), 'reconnect presents the stored resume token');
-  second.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
+  second.close();
+  await wait(850);
+  assert.equal(FakeWebSocket.instances.length, 3, 'a failed recovery attempt is retried with backoff');
+  const third = FakeWebSocket.instances[2];
+  third.open();
+  assert.equal(third.sent[0].resumeToken, 'a'.repeat(64), 'retry keeps using the unconsumed resume token');
+  third.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
     resumed: true, resumeToken: 'b'.repeat(64), peers: [], lastInputSeq: 12, inputCounters: { q: 5, e: 2, jump: 8 } }) });
   assert.equal(room.isConnected, true);
   assert.equal(recovered.lastInputSeq, 12, 'server acknowledgement is passed back to game loop');
@@ -65,5 +71,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.deepEqual(status, ['reconnecting', 'connected']);
   room.leave();
   assert.equal(room.isConnected, false);
+  await wait(850);
+  assert.equal(FakeWebSocket.instances.length, 3, 'explicit leave cancels further automatic reconnect attempts');
   console.log('PASS: browser adapter reconnects automatically, restores token/sequence/counters, and does not queue stale inputs');
 })().catch(error => { console.error(error); process.exitCode = 1; });
