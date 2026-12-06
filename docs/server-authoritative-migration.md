@@ -7,7 +7,7 @@ New browser-created rooms request the server-authoritative mode:
 - The room creator is only the room owner; they do not simulate the match.
 - Every participant sends sequenced movement/aim/attack/ability input to the server.
 - `server.js` runs the authoritative room runtime and broadcasts snapshots at 20 Hz while the simulation advances at 60 Hz.
-- The browser interpolates server snapshots and replays bounded combat events for visual effects. Local visual effects cannot apply local damage in this mode.
+- The browser interpolates server snapshots and replays bounded combat events for visual effects. Local visual effects cannot apply local damage in this mode. Remote interpolation now adapts its buffer from observed snapshot-arrival jitter (100–220 ms), retains up to 12 samples, and extrapolates for at most 75 ms across short gaps before holding the latest authoritative position. The buffer decays back toward 100 ms after stable delivery. A reconnect discards the pre-disconnect snapshot and interpolation history so stale positions cannot be rendered as fresh state.
 - If the creator disconnects, ownership transfers and the server simulation continues.
 - The old host-relay protocol remains as a compatibility fallback for clients that do not request authoritative mode. It is not used by the updated browser adapter.
 
@@ -18,6 +18,8 @@ The server-authoritative WebSocket path has passed a localhost integration test 
 \`server/authoritative-room.js\` introduces a renderer-independent fixed-step room runtime:
 
 - 60 Hz simulation ticks by default, configurable from 10–120 Hz.
+- `scripts/test-remote-interpolation.js` checks shortest-path angle interpolation, jitter-driven buffer growth and recovery, bounded extrapolation, single/empty sample behavior, and early/late render times. `scripts/test-client-reconnect.js` also verifies that a disconnect clears the last snapshot before recovery.
+
 - 20 Hz snapshots by default, independently paced from simulation.
 - Up to 10 players per room.
 - Monotonic per-player input sequence numbers; duplicate and out-of-order packets are rejected.
