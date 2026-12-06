@@ -95,6 +95,12 @@ async function connect(port) {
     send(host, { type: 'join', room, role: 'host', authoritative: true });
     const h = await hostWelcome;
     assert.equal(h.authoritative, true);
+    const latencyPong = waitFor(host, m => m.type === 'latency_pong' && m.id === 12345);
+    send(host, { type: 'latency_ping', id: 12345 });
+    assert.equal((await latencyPong).id, 12345, 'server responds to per-client RTT probes');
+    const ignoredPing = waitFor(host, m => m.type === 'latency_pong' && m.id === -1, 150).then(() => false, () => true);
+    send(host, { type: 'latency_ping', id: -1 });
+    assert.equal(await ignoredPing, true, 'server ignores invalid latency probe identifiers');
 
     const guest = await connect(port); sockets.push(guest);
     const guestWelcome = waitFor(guest, m => m.type === 'welcome');
