@@ -165,3 +165,19 @@ navSandbox.blocks=[{x0:-2,x1:2,z0:-2,z1:2,h:1}];
 assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a raised wall when standing on a platform that intersects it');
 assert.equal(navSandbox.navHeight(0,0.9),99,'bots cannot route through the wall thickness');
 console.log('PASS: bot navigation respects raised-wall vertical clearance');
+
+// Temporary invincibility walls must not be spawned inside cover or on top of another wall.
+const wallFnStart=gameScript.indexOf('function invWallPlacement(');
+const wallFnEnd=gameScript.indexOf('function skillE(',wallFnStart);
+if(wallFnStart<0||wallFnEnd<=wallFnStart) throw new Error('Could not isolate temporary wall placement helper');
+const wallSandbox={ARENA:32,blocks:[],walls:[]};
+vm.runInNewContext(gameScript.slice(wallFnStart,wallFnEnd),wallSandbox,{filename:'public/index.html:inv-wall-placement'});
+const wallOwner={x:0,y:0,z:0,face:0};
+assert.ok(wallSandbox.invWallPlacement(wallOwner),'clear forward wall placement is allowed');
+wallSandbox.blocks=[{x0:-1,x1:1,z0:1.5,z1:3.5,h:3}];
+assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'wall placement inside solid cover is rejected');
+wallSandbox.blocks=[];wallSandbox.walls=[{x:0,z:2.4,nx:0,nz:1,half:3,baseY:0,h:2.6}];
+assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'overlapping temporary walls are rejected');
+wallSandbox.walls=[];wallOwner.x=30;
+assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'wall placement outside arena bounds is rejected');
+console.log('PASS: temporary wall placement avoids cover, overlapping walls, and arena bounds');
