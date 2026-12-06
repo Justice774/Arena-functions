@@ -35,8 +35,9 @@ const simulationPerf = {
 function runSimulationFrame() {
   const frameStartedAt = performance.now();
   const measure = process.env.ARENA_PERF_LOG === '1';
-  const frameGapMs = simulationPerf.lastFrameAt === null ? 0 : frameStartedAt - simulationPerf.lastFrameAt;
-  simulationPerf.lastFrameAt = frameStartedAt;
+  const frameGapMs = measure && simulationPerf.lastFrameAt !== null
+    ? frameStartedAt - simulationPerf.lastFrameAt : 0;
+  if (measure) simulationPerf.lastFrameAt = frameStartedAt;
   const metrics = tickActiveRooms(rooms, frameStartedAt, (room, state) => {
     const broadcast = broadcastSnapshot(room, state, { measure });
     if (measure) {
@@ -91,6 +92,8 @@ function runSimulationFrame() {
 }
 function ensureSimulationLoop() {
   if (simulationTimer) return;
+  // Do not report the idle time between matches as a scheduler stall.
+  simulationPerf.lastFrameAt = null;
   simulationTimer = setInterval(runSimulationFrame, 8);
   simulationTimer.unref();
 }
