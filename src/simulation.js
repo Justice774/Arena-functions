@@ -480,15 +480,29 @@ class MatchRoom {
       const nx = Math.sin(whip.angle), nz = Math.cos(whip.angle);
       const owner = this.fighters.get(whip.owner);
       if (owner) {
+        const path = [];
+        let previous = { x: whip.x, y: whip.y + 1, z: whip.z };
+        for (let distance = 0.6; distance <= 8; distance += 0.2) {
+          const offset = Math.sin(distance * 1.8) * 0.9 * Math.min(1, distance / 2);
+          const point = {
+            x: whip.x + nx * distance + nz * offset,
+            y: whip.y + 1,
+            z: whip.z + nz * distance - nx * offset
+          };
+          if (solidAt(point.x, point.y, point.z, whip.owner, this.blocks, this.walls) ||
+              segmentBlockedByAnyBarrier(previous, point, this.walls, whip.owner)) break;
+          path.push({ x: point.x, z: point.z, distance });
+          previous = point;
+        }
         const candidates = [];
         for (const target of this.fighters.values()) {
           if (target.id === whip.owner || !target.alive || target.shield > 0 || Math.abs(target.y - whip.y) > 2.2) continue;
-          const dx = target.x - whip.x, dz = target.z - whip.z;
-          const along = dx * nx + dz * nz, across = Math.abs(dx * nz - dz * nx);
-          if (along < 0.6 || along > 8 || across > 0.55 ||
-              segmentBlockedByAnyBarrier({ x: whip.x, y: whip.y + 1, z: whip.z }, { x: target.x, y: target.y + 1, z: target.z }, this.walls, whip.owner) ||
-              solidAt(target.x, target.y + 1, target.z, whip.owner, this.blocks, this.walls)) continue;
-          candidates.push({ target, along });
+          let closest = Infinity, along = Infinity;
+          for (const point of path) {
+            const d = Math.hypot(target.x - point.x, target.z - point.z);
+            if (d < closest) { closest = d; along = point.distance; }
+          }
+          if (closest <= 0.55) candidates.push({ target, along });
         }
         candidates.sort((a, b) => a.along - b.along);
         const first = candidates[0];
