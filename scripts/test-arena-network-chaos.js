@@ -43,7 +43,7 @@ for (let frame = 0; frame <= 600; frame += 2) {
     if (i === 3 && seq % 5 === 0) continue;
     if (i === 7 && seq % 4 === 0) continue;
     let delayMs = 0;
-    if (i === 1) delayMs = delays[(frame / 2) % 4];
+    if (i === 1) delayMs = [80, 90, 100, 110][(frame / 2) % 4];
     if (i === 2) delayMs = frame % 22 === 0 ? 900 : 45;
     if (i === 4) delayMs = (frame / 2) % 2 === 0 ? 260 : 5;
     if (i === 5) delayMs = 500;
@@ -60,7 +60,6 @@ for (let frame = 0; frame <= 600; frame += 2) {
 queue.sort((a, b) => a.deliverAt - b.deliverAt || a.packet.seq - b.packet.seq);
 let cursor = 0;
 let steps = 0;
-const endAt = 11000;
 for (let frame = 0; frame <= 660; frame++) {
   const now = frame * (1000 / 60);
   while (cursor < queue.length && queue[cursor].deliverAt <= now) {
@@ -74,7 +73,7 @@ for (let frame = 0; frame <= 660; frame++) {
 
 assert.ok(steps >= 650, 'server fixed-step simulation keeps advancing during client-side packet chaos');
 assert.ok(accepted.get('p0') > 250, 'healthy low-latency client inputs are accepted');
-assert.ok(accepted.get('p1') > 200, 'jittered client still submits useful fresh inputs');
+assert.ok(accepted.get('p1') > 250, 'jittered client still submits useful fresh inputs');
 assert.ok(accepted.get('p3') > 150, 'packet loss does not permanently block later sequence numbers');
 assert.ok(rejected.get('p4') > 0, 'out-of-order packets are rejected after newer packets arrive');
 assert.equal(accepted.get('p9'), 0, 'packets delayed beyond 750ms are never treated as fresh');
