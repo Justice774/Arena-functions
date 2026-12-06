@@ -758,8 +758,12 @@ function botThink(f,dt){
   let target=null,best=1e9;
   for(const o of fighters){
     if(!o.alive||!foe(f,o)) continue;
-    const s=Math.hypot(o.x-f.x,o.z-f.z)+(sees(f,o)?0:8)+o.hp*.03;
-    if(s<best){best=s;target=o;}
+    const raw=Math.hypot(o.x-f.x,o.z-f.z)+o.hp*.03;
+    // Visibility checks are expensive; skip candidates that cannot beat the
+    // current score even if they were visible.
+    if(raw>=best) continue;
+    const score=raw+(sees(f,o)?0:8);
+    if(score<best){best=score;target=o;}
   }
   if(!target) return {mx:0,mz:0};
   ai.think-=dt;
