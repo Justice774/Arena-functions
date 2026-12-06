@@ -1,0 +1,84 @@
+'use strict';
+
+const { createArena, stepMovement } = require('./arena-simulation');
+const { stepLifecycle } = require('./arena-lifecycle');
+
+function createMatchState(options = {}) {
+  const fighters = Array.isArray(options.fighters) ? options.fighters : [];
+  const ids = new Set();
+  for (const fighter of fighters) {
+    if (!fighter || typeof fighter.id !== 'string' || !fighter.id || ids.has(fighter.id)) {
+      throw new TypeError('match fighters must have unique non-empty string ids');
+    }
+    ids.add(fighter.id);
+  }
+  return {
+    arena: options.arena || createArena(),
+    fighters,
+    elapsed: 0,
+    tick: 0,
+    mode: options.mode === 'time' ? 'time' : 'frags',
+    timeLimit: Number.isFinite(options.timeLimit) ? Math.max(0, options.timeLimit) : 300,
+    goal: Number.isFinite(options.goal) ? Math.max(1, Math.floor(options.goal)) : 7,
+    difficulty: Math.max(0, Math.min(2, Math.floor(Number.isFinite(options.difficulty) ? options.difficulty : 1))),
+    botInput: typeof options.botInput === 'function' ? options.botInput : null,
+    finished: false
+  };
+}
+
+function readInput(inputs, id) {
+  if (inputs instanceof Map) return inputs.get(id) || null;
+  if (inputs && typeof inputs === 'object') return inputs[id] || null;
+  return null;
+}
+
+function simulateMatchTick(state, inputs, dt, tick) {
+  if (!state || !Array.isArray(state.fighters) || !state.arena) {
+    throw new TypeError('valid server match state is required');
+  }
+  if (!Number.isFinite(dt) || dt <= 0 || dt > 0.1) {
+    throw new RangeError('match dt must be in (0, 0.1]');
+  }
+  if (state.finished) return state;
+
+  state.tick = Number.isSafeInteger(tick) && tick >= 0 ? tick : state.tick + 1;
+  state.elapsed += dt;
+
+  for (const fighter of state.fighters) {
+    if (!fighter || !fighter.id) continue;
+    if (!fighter.alive) {
+      stepLifecycle(fighter, dt, {
+        fighters: state.fighters, arena: state.arena
+      });
+      continue;
+    }
+
+    stepLifecycle(fighter, dt);
+    const input = fighter.bot
+      ? (state.botInput ? state.botInput(fighter, state.fighters, state.elapsed) : null)
+      : readInput(inputs, fighter.id);
+    stepMovement(fighter, input || {
+      mx: 0, mz: 0, aiming: false, jump: false
+    }, dt, state.arena);
+  }
+
+  return state;
+}
+
+function serializeMatchState(state) {
+  return {
+    tick: state.tick,
+    elapsed: state.elapsed,
+    mode: state.mode,
+    finished: state.finished,
+    fighters: state.fighters.map(f => ({
+      id: f.id, kind: f.kind, team: f.team, bot: f.bot,
+      x: f.x, y: f.y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz,
+      face: f.face, hp: f.hp, maxHp: f.maxHp, alive: f.alive,
+      dead: f.dead, shield: f.shield, kills: f.kills, deaths: f.deaths,
+      cd: f.cd, cdq: f.cdq, cde: f.cde
+    }))
+  };
+}
+
+module.exports = { createMatchState, simulateMatchTick, serializeMatchState };
