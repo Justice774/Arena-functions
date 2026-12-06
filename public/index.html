@@ -679,11 +679,16 @@ function skillE(f,aim){
 const NAV=ARENA*2,JUMP=1.7,STEPS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const cellOf=v=>clamp(Math.floor(v+ARENA),0,NAV-1),mid=i=>i-ARENA+.5;
 function navHeight(x,z){
+  const floor=groundAt(x,z,.55,99);
+  // Match fighter collision vertically: raised walls can be passed underneath,
+  // while a wall that overlaps the fighter's body remains impassable.
   for(const w of walls){
+    const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
     const dx=x-w.x,dz=z-w.z;
-    if(Math.abs(dx*w.nx+dz*w.nz)<1&&Math.abs(-dx*w.nz+dz*w.nx)<w.half+.6) return 99;
+    const verticalOverlap=floor<w.h&&floor+FIGHTER_HEIGHT>baseY;
+    if(verticalOverlap&&Math.abs(dx*w.nx+dz*w.nz)<.8&&Math.abs(-dx*w.nz+dz*w.nx)<w.half+.55) return 99;
   }
-  return groundAt(x,z,.55,99);
+  return floor;
 }
 function findPath(f,t){
   const H=new Float32Array(NAV*NAV).fill(-1),from=new Int32Array(NAV*NAV).fill(-1);
