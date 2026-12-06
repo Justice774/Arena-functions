@@ -108,6 +108,21 @@ async function connect(port) {
     assert.equal(first.snapshot.state.fighters.length, 2,
       'server creates both human fighters without a browser host simulation');
 
+    const guestFighter = first.snapshot.state.fighters.find(f => f.clientId === g.id);
+    assert.ok(guestFighter, 'snapshot maps a player connection to its server fighter');
+    send(guest, { type: 'input', input: {
+      seq: 1, mx: 0, mz: 0, aiming: true, fire: false,
+      aim: { x: guestFighter.x + 10, y: guestFighter.y, z: guestFighter.z },
+      q: 0, e: 0, jump: 0
+    } });
+    const inputApplied = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.tick > first.snapshot.tick);
+    const updatedGuest = inputApplied.snapshot.state.fighters.find(f => f.clientId === g.id);
+    assert.ok(Math.abs(Math.atan2(Math.sin(updatedGuest.face - Math.PI / 2),
+      Math.cos(updatedGuest.face - Math.PI / 2))) < 0.1,
+      'server applies the participant input to its own fighter state');
+
     // A client-supplied world snapshot is ignored; the server keeps ticking its own state.
     send(host, { type: 'state', state: { forged: true, fighters: [], tick: 999999 } });
     const later = await waitFor(guest, m => m.type === 'server_state' &&
