@@ -658,7 +658,7 @@ function invWallPlacement(f){
   const nx=Math.sin(f.face),nz=Math.cos(f.face),x=f.x+nx*2.4,z=f.z+nz*2.4,half=3,thickness=.15,baseY=f.y,h=f.y+2.6;
   // Reject walls that would overlap arena bounds, solid cover, or another wall.
   for(let d=-half;d<=half;d+=.3){
-    const px=x+nx*d,pz=z+nz*d;
+    const px=x+nz*d,pz=z-nx*d;
     if(Math.abs(px)>ARENA-.6||Math.abs(pz)>ARENA-.6) return null;
     for(const b of blocks) if(b.h>baseY+.1&&px>b.x0-.2&&px<b.x1+.2&&pz>b.z0-.2&&pz<b.z1+.2) return null;
     for(const w of walls){
