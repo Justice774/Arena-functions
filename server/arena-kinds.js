@@ -11,7 +11,7 @@ const KINDS = Object.freeze({
 });
 
 function kindDescriptor(kind) {
-  return KINDS[kind] || KINDS.root2;
+  return Object.prototype.hasOwnProperty.call(KINDS, kind) ? KINDS[kind] : KINDS.root2;
 }
 
 module.exports = { KINDS, kindDescriptor };
