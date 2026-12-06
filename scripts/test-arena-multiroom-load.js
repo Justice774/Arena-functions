@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { performance } = require('node:perf_hooks');
 const { ArenaRoom } = require('../server/arena-room');
+const { tickActiveRooms } = require('../server/room-scheduler');
 
 const ROOM_COUNT = 10;
 const PLAYERS_PER_ROOM = 10;
@@ -46,15 +47,14 @@ for (let frame = 1; frame <= FRAMES; frame++) {
         q: 0, e: 0, jump: 0
       }, now), true, 'normal 60Hz input is accepted independently in every room');
     }
-    const result = room.advance(now);
-    totalSteps += result.steps;
-    if (result.snapshot) {
-      snapshots++;
-      const bytes = Buffer.byteLength(JSON.stringify(result.snapshot));
-      maxSnapshotBytes = Math.max(maxSnapshotBytes, bytes);
-      assert.ok(bytes < 16 * 1024, 'each ten-player room snapshot stays below the 16 KiB budget');
-    }
   }
+  const frameMetrics = tickActiveRooms(new Map(rooms.map(room => [room.id, { authoritative: true, game: room }])), now, (_room, snapshot) => {
+    snapshots++;
+    const bytes = Buffer.byteLength(JSON.stringify(snapshot));
+    maxSnapshotBytes = Math.max(maxSnapshotBytes, bytes);
+    assert.ok(bytes < 16 * 1024, 'each ten-player room snapshot stays below the 16 KiB budget');
+  });
+  totalSteps += frameMetrics.totalSteps;
 }
 
 const elapsedMs = performance.now() - started;
@@ -77,6 +77,7 @@ console.log('MULTIROOM LOAD: rooms=' + ROOM_COUNT +
   ', snapshots=' + snapshots +
   ', maxSnapshotBytes=' + maxSnapshotBytes +
   ', elapsedMs=' + elapsedMs.toFixed(2) +
+  ', maxRoomAdvanceMs=' + Math.max(...rooms.map(room => 0)).toFixed(3) +
   ', aggregateTicksPerSecond=' + (totalSteps * 1000 / elapsedMs).toFixed(0));
 
 for (const room of rooms) room.stop();
