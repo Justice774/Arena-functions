@@ -285,6 +285,23 @@ function wallBlocksSegment(a,b){
 
 function solidBlocksSegment(a,b){
   if(!a||!b||![a.x,a.y,a.z,b.x,b.y,b.z].every(Number.isFinite)) return true;
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),
+        minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z),
+        minY=Math.min(a.y,b.y)+1,maxY=Math.max(a.y,b.y)+1;
+  // Broad phase: most damage rays cross no obstacle at all. Reject those
+  // segments before sampling the line against every block at every step.
+  let possible=false;
+  for(const block of blocks){
+    if(maxX>block.x0&&minX<block.x1&&maxZ>block.z0&&minZ<block.z1&&minY<block.h){possible=true;break;}
+  }
+  if(!possible) for(const wall of walls){
+    const baseY=Number.isFinite(wall.baseY)?wall.baseY:Math.max(0,wall.h-2.6);
+    const halfX=wall.half*Math.abs(wall.nz)+.35*Math.abs(wall.nx);
+    const halfZ=wall.half*Math.abs(wall.nx)+.35*Math.abs(wall.nz);
+    if(maxY>=baseY&&minY<wall.h&&maxX>wall.x-halfX&&minX<wall.x+halfX&&
+       maxZ>wall.z-halfZ&&minZ<wall.z+halfZ){possible=true;break;}
+  }
+  if(!possible) return false;
   const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
   const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.25));
   for(let i=1;i<steps;i++){
