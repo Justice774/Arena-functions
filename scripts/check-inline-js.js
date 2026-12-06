@@ -48,6 +48,7 @@ assert.equal(geometry.blocked(0, 0, 5), false, 'fighters above the wall are not 
 assert.equal(geometry.solidAt(0, 1, 0, owner), false, 'projectiles below a raised wall can pass underneath');
 assert.equal(geometry.solidAt(0, 3, 0, owner), true, 'projectiles crossing the wall height are blocked');
 assert.equal(geometry.solidAt(0, 5, 0, owner), false, 'projectiles above the wall are not blocked');
+sandbox.walls=[{owner,x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
 assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:0},{x:2,y:0,z:0}),true,'field damage is blocked by walls');
 sandbox.walls=[];
 sandbox.blocks=[{x0:-.5,x1:.5,z0:-1,z1:1,h:2}];
