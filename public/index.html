@@ -1312,11 +1312,11 @@ function frame(now){
     if(end-perfWindow>=500){
       const n=Math.max(1,perfFrames),avg=v=>(v/n).toFixed(1);
       perfPanel.textContent='FPS '+(perfFrames*1000/(end-perfWindow)).toFixed(0)+
-        '\\nframe '+avg(perfFrameSum)+' ms'+
-        '\\nupdate '+avg(perfUpdateSum)+' ms'+
-        '\\ndraw '+avg(perfDrawSum)+' ms'+
-        '\\nrender '+avg(perfRenderSum)+' ms'+
-        '\\nfighters '+fighters.length+'  effects '+effects.length;
+        '\nframe '+avg(perfFrameSum)+' ms'+
+        '\nupdate '+avg(perfUpdateSum)+' ms'+
+        '\ndraw '+avg(perfDrawSum)+' ms'+
+        '\nrender '+avg(perfRenderSum)+' ms'+
+        '\nfighters '+fighters.length+'  effects '+effects.length;
       perfWindow=end;perfFrames=0;perfFrameSum=perfUpdateSum=perfDrawSum=perfRenderSum=0;
     }
   }
