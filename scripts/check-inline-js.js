@@ -72,7 +72,8 @@ sandbox.blocks=[];
 
 
 
-sandbox.blocks=[];\nconst owner = {};
+sandbox.blocks=[];
+const owner = {};
 sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
 
 assert.equal(geometry.solidAt(0, 1, 0, owner), true, 'wall owner projectiles must be blocked');
