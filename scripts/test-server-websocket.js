@@ -326,6 +326,22 @@ async function connect(port) {
     assert.match((await ownerOnlyError).message, /владелец комнаты/,
       'the returning guest does not steal ownership from the restored original owner');
 
+    // Render sends SIGTERM when replacing or maintaining an instance. The
+    // server must close live WebSockets with 1012 so clients can reconnect.
+    const shutdownProbe = await connect(port); sockets.push(shutdownProbe);
+    const shutdownWelcome = waitFor(shutdownProbe, m => m.type === 'welcome');
+    send(shutdownProbe, { type: 'join', room: 'shutdown-probe', role: 'host', authoritative: true });
+    await shutdownWelcome;
+    const shutdownClose = new Promise(resolve => {
+      shutdownProbe.once('close', (code, reason) => resolve({ code, reason: reason.toString() }));
+    });
+    child.kill('SIGTERM');
+    const shutdownResult = await Promise.race([
+      shutdownClose,
+      delay(2500).then(() => { throw new Error('server did not close WebSocket on SIGTERM'); })
+    ]);
+    assert.equal(shutdownResult.code, 1012, 'Render shutdown sends a restart close code to connected clients');
+
     console.log('PASS: WebSocket authoritative room, one-time reconnect tokens, all-offline room recovery, client-state rejection, owner handoff, continued simulation and rematch');
   } finally {
     for (const ws of sockets) {
