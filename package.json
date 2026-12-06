@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/check-inline-js.js"
+    "test": "node scripts/check-inline-js.js && node scripts/test-authoritative-room.js"
   },
   "engines": {
     "node": ">=18"
