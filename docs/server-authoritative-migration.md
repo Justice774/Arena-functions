@@ -30,7 +30,7 @@ This is a tested foundation, **not yet wired to live matches**. The callback sti
 
 ## Migration order
 
-1. Extract deterministic arena geometry and movement from the DOM/Three.js game script into renderer-free modules shared by server and client where practical.
+1. **Foundation complete:** deterministic arena geometry/collision helpers now live in `public/arena-geometry.js`, and the 16 static cover blocks are defined in `public/arena-world.js`. The browser imports both modules; Node can require the same files without Three.js or DOM. This prevents server/client map and collision rules from drifting.
 2. Port fighter state, collision, cooldowns, damage, death/respawn, and all seven classes' basic/Q/E abilities into server-only simulation code. Preserve the existing balance and wall/cover rules.
 3. Port bot decision-making and navigation to the server; clients must never decide bot actions.
 4. Replace host/client room roles with room owner metadata only. Every participant, including the creator, submits input to the server. No participant sends authoritative state.
