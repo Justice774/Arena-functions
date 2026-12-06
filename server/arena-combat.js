@@ -10,7 +10,10 @@ function isEnemy(owner, target) {
 function damageOptions(state, owner, origin = owner) {
   return {
     difficulty: state.difficulty,
-    canHit: (_source, target) => !state.arena.geometry.solidBlocksSegment(origin, target)
+    canHit: (_source, target) => !state.arena.geometry.solidBlocksSegment(origin, target),
+    onDamage: (target, damage, killed, source) => {
+      if (typeof state.recordDamage === 'function') state.recordDamage(target, source, damage, killed);
+    }
   };
 }
 
