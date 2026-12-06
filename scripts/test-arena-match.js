@@ -84,4 +84,32 @@ coopTimed.elapsed = 1 - 1 / 60;
 simulateMatchTick(coopTimed, new Map(), 1 / 60, 1);
 assert.equal(coopTimed.winnerTeam, 1, 'co-op timed match compares team totals');
 
-console.log('PASS: server match ticks, bots, snapshots, respawn and match outcomes');
+
+{
+  const f = createFighterState({ id: 'snapshot-status', kind: 'sq', team: 1, descriptor });
+  Object.assign(f, { guard: 1, absorb: 2, boost: 3, keep: 4, held: 0.5,
+    squared: 6, series: 2, seriesT: 0.7, x_: 0.4, surge: 1, overheat: 2 });
+  const s = serializeMatchState(createMatchState({ fighters: [f] })).fighters[0];
+  for (const key of ['guard','absorb','boost','keep','held','squared','series','seriesT','x_','surge','overheat']) {
+    assert.equal(s[key], f[key], 'snapshot exposes ' + key + ' for client visuals');
+  }
+}
+
+{
+  const distance = difficulty => {
+    const b = createFighterState({ id: 'difficulty-' + difficulty, kind: 'sin',
+      team: 2, bot: true, descriptor });
+    const match = createMatchState({
+      fighters: [b], difficulty,
+      botInput: () => ({ mx: 1, mz: 0, aiming: false, fire: false })
+    });
+    assert.equal(b.difficulty, difficulty);
+    for (let tick = 1; tick <= 30; tick++) simulateMatchTick(match, new Map(), 1 / 60, tick);
+    return b.x;
+  };
+  const easy = distance(0), medium = distance(1), hard = distance(2);
+  assert.ok(easy < medium && medium < hard, 'bot speed respects easy/medium/hard: ' + [easy, medium, hard]);
+  assert.ok(Math.abs(easy / medium - 5 / 6) < 0.03, 'easy movement uses the easy speed multiplier');
+}
+
+console.log('PASS: server match ticks, bots, snapshots, respawn, difficulty and match outcomes');
