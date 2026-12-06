@@ -224,7 +224,13 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE });
+let shuttingDown = false;
 server.on('upgrade', (req, socket, head) => {
+  if (shuttingDown) {
+    socket.write('HTTP/1.1 503 Service Unavailable\\r\\nConnection: close\\r\\n\\r\\n');
+    socket.destroy();
+    return;
+  }
   if (new URL(req.url, 'http://localhost').pathname !== '/ws') {
     socket.destroy(); return;
   }
@@ -356,6 +362,37 @@ setInterval(() => {
     ws.ping();
   }
 }, 30000).unref();
+
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Arena server shutting down (${signal})`);
+  if (simulationTimer) {
+    clearInterval(simulationTimer);
+    simulationTimer = null;
+  }
+  server.close();
+  for (const ws of wss.clients) {
+    try {
+      if (ws.readyState === WebSocket.OPEN) ws.close(1012, 'Server restarting');
+      else ws.terminate();
+    } catch { try { ws.terminate(); } catch {} }
+  }
+  const forceTimer = setTimeout(() => {
+    for (const ws of wss.clients) {
+      try { ws.terminate(); } catch {}
+    }
+    process.exit(0);
+  }, 5000);
+  forceTimer.unref();
+  wss.close(() => {
+    clearTimeout(forceTimer);
+    console.log('Arena WebSocket clients closed');
+  });
+}
+
+process.once('SIGTERM', () => shutdown('SIGTERM'));
+process.once('SIGINT', () => shutdown('SIGINT'));
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Arena server listening on ${PORT}`);
