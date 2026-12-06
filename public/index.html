@@ -1327,7 +1327,7 @@ function makePeerRooms(){
         socket.addEventListener('close',()=>{
           if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;
           if(generation!==connectGeneration||closed)return;
-          connected=false;peerList=[];peerView=null;
+          connected=false;latestState=null;peerList=[];peerView=null;
           if(!joined)settleError('Не удалось подключиться к серверу');
           else scheduleReconnect();
         });
@@ -1417,7 +1417,7 @@ async function enterTeam(role,code){
       if(!net||net.room!==room)return;
       net.seq=Math.max(0,Number.isSafeInteger(info.lastInputSeq)?info.lastInputSeq:0);
       net.count={q:num(info.inputCounters?.q),e:num(info.inputCounters?.e),j:num(info.inputCounters?.jump)};
-      net.lastAckSeq=net.seq;net.pendingJump=false;net.inputSent=0;net.lastSnapshotTick=-1;
+      net.lastAckSeq=net.seq;net.pendingJump=false;net.inputSent=0;net.lastSnapshotTick=-1;net.lastSnapshotArrival=0;net.snapshotJitter=0;net.interpolationDelay=100;for(const f of fighters)f.netSamples=[];
     });
   }
   send({nick:myNick(),kind:chosen,host:role==='host'});
