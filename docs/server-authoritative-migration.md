@@ -1,0 +1,47 @@
+# Server-authoritative migration status
+
+## Current production path (legacy)
+
+The live browser multiplayer path is **not server-authoritative yet**:
+
+- \`server.js\` stores a \`room.host\` WebSocket.
+- \`routeInput()\` forwards guest input to that socket.
+- \`routeState()\` accepts snapshots from that socket and broadcasts them to guests.
+- \`public/index.html\` runs \`updateFighter()\` and \`updateEffects()\` in the browser. The host calls \`hostSend()\`; guests call \`clientStep()\` and interpolate the host's snapshots.
+- If the host tab or host connection stops, the match stops.
+
+Do not describe the game as server-authoritative until this path is replaced.
+
+## New server runtime foundation
+
+\`server/authoritative-room.js\` introduces a renderer-independent fixed-step room runtime:
+
+- 60 Hz simulation ticks by default, configurable from 10–120 Hz.
+- 20 Hz snapshots by default, independently paced from simulation.
+- Up to 10 players per room.
+- Monotonic per-player input sequence numbers; duplicate and out-of-order packets are rejected.
+- Movement and aim values are bounded; non-finite numeric input is rejected.
+- Q/E/jump are converted from monotonic counters into one-tick edge events.
+- Input older than 250 ms becomes neutral, preventing stuck movement or firing after a tab stall.
+- Catch-up work is bounded (5 ticks by default); excess backlog is dropped rather than causing a spiral of death.
+- Only a server-owned \`simulateTick\` callback can mutate the authoritative state. The runtime has no API for clients to submit positions, health, kills, cooldowns, or snapshots.
+
+This is a tested foundation, **not yet wired to live matches**. The callback still needs the actual Arena game rules.
+
+## Migration order
+
+1. Extract deterministic arena geometry and movement from the DOM/Three.js game script into renderer-free modules shared by server and client where practical.
+2. Port fighter state, collision, cooldowns, damage, death/respawn, and all seven classes' basic/Q/E abilities into server-only simulation code. Preserve the existing balance and wall/cover rules.
+3. Port bot decision-making and navigation to the server; clients must never decide bot actions.
+4. Replace host/client room roles with room owner metadata only. Every participant, including the creator, submits input to the server. No participant sends authoritative state.
+5. Broadcast server snapshots; clients interpolate remote entities and use bounded local prediction/reconciliation for their own fighter.
+6. Remove \`hostSend\`, \`readHost\`, \`replay\`, \`remoteInput\`, and the legacy host relay after parity tests pass.
+
+## Release gates
+
+- Closing the creator's tab does not stop or reset a match.
+- Two clients in different networks can move, attack, use Q/E, die, respawn, and finish a match with server-verified outcomes.
+- A stalled/disconnected client cannot freeze the simulation or leave inputs stuck.
+- Deterministic tests cover geometry, all seven classes, damage, cooldowns, bots, and match endings.
+- Load tests cover 2, 5, and 10 concurrent players, with tick duration and snapshot size measured.
+- Only after these gates pass should the legacy host-authoritative protocol be removed and the new mode deployed.
