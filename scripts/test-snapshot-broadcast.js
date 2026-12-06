@@ -87,4 +87,9 @@ broadcastSnapshot({ clients: new Set([emptyA, emptyB]) }, emptySnapshot);
 assert.equal(emptyA.sent[0], emptyB.sent[0],
   'clients with different acknowledgements share an event-free snapshot');
 
+const unmeasured = broadcastSnapshot({ clients: new Set([client()]) }, first);
+assert.equal(unmeasured.serializedBytes, 0,
+  'payload byte counting stays disabled on the normal non-profiling path');
+assert.equal(unmeasured.serializationCount, 1);
+
 console.log('PASS: slow snapshot recovery and shared serialization across equivalent event windows');
