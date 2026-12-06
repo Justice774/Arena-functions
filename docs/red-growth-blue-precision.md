@@ -12,7 +12,7 @@ This document describes the authoritative simulation implementation on
 - Basic attack cooldown: 0.9 s.
 - Q places a stationary field at the aimed point, clamped to arena bounds and at most
   10 units from the fighter. It warns for 0.8 s, remains active for 3 s, grows from
-  radius 0.9 to 3.0, and deals 7 raw damage every 0.5 s to fighters inside.
+  radius 0.9 to 3.0, stops at solid barriers when aimed, and deals 7 raw damage every 0.5 s to fighters inside.
 - E grants 1.6 s of 1.5x movement speed, then a 1.4 s overheat at 0.6x movement
   speed. Basic attacks are locked for the full 3 s.
 
