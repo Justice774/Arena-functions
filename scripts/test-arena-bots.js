@@ -57,4 +57,25 @@ const match = createMatchState({ fighters: [matchBot, matchTarget], arena, rando
 simulateMatchTick(match, new Map(), 1 / 60, 1);
 assert.ok(matchBot.ai, 'match initializes bot AI without a client callback');
 assert.ok(match.effects.length > 0, 'server bot can initiate a basic attack through the match tick');
+// A retained target should require only the current LOS check on the next
+// simulation tick, not another full enemy-selection scan.
+let losCalls = 0;
+const countedContext = createBotContext({
+  walls: [],
+  geometry: {
+    groundAt: () => 0,
+    sees: () => { losCalls++; return true; },
+    blocked: () => false
+  }
+});
+const countedBot = createFighterState({ id: 'counted-bot', kind: 'exp', team: 2, bot: true, descriptor });
+const countedTarget = createFighterState({ id: 'counted-target', kind: 'sin', team: 1, descriptor });
+countedBot.x = -7; countedBot.z = -8;
+countedTarget.x = -7; countedTarget.z = -3;
+thinkBot(countedBot, [countedBot, countedTarget], countedContext, 1, 1 / 60, () => 0);
+const firstTickLosCalls = losCalls;
+thinkBot(countedBot, [countedBot, countedTarget], countedContext, 1, 1 / 60, () => 0);
+assert.equal(losCalls - firstTickLosCalls, 1,
+  'cached target avoids rescanning every enemy while line of sight still refreshes each tick');
+
 console.log('PASS: server bot targeting, navigation, decisions and match integration');
