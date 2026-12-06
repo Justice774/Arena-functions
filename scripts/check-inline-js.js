@@ -17,21 +17,11 @@ for (let i = 0; i < scripts.length; i++) {
   new vm.Script(scripts[i], { filename: 'public/index.html:inline-script-' + (i + 1) });
 }
 
-const gameScript = scripts.find(code => code.includes('function groundAt(') && code.includes('function makeBody('));
-if (!gameScript) throw new Error('Could not locate arena geometry helpers');
+const gameScript = scripts.find(code => code.includes('const ARENA_GEOMETRY=') && code.includes('function makeBody('));
+if (!gameScript) throw new Error('Could not locate arena gameplay helpers');
 
-const start = gameScript.indexOf('function groundAt(');
-const end = gameScript.indexOf('function makeBody(');
-if (start < 0 || end <= start) throw new Error('Could not isolate arena geometry helpers');
-
-const sandbox = { blocks: [], walls: [], ARENA: 24, clamp: (v,a,b) => Math.max(a,Math.min(b,v)) };
-vm.runInNewContext(
-  gameScript.slice(start, end) +
-  '\nglobalThis.__wallGeometry = { blocked, sweepMove, solidAt, wallBlocksSegment, solidBlocksSegment };',
-  sandbox,
-  { filename: 'public/index.html:wall-geometry' }
-);
-const geometry = sandbox.__wallGeometry;
+const sandbox = { blocks: [], walls: [], ARENA: 24, FIGHTER_HEIGHT: 1.9, clamp: (v,a,b) => Math.max(a,Math.min(b,v)) };
+const geometry = arenaGeometry.create(sandbox);
 
 const hurtStart = gameScript.indexOf('function hurt(');
 const hurtEnd = gameScript.indexOf('function feed(', hurtStart);
@@ -156,7 +146,7 @@ assert.match(html, /f\.y=groundAt\(f\.x,f\.z,\.55,20\);[\s\S]*?splash\(f,f\.x,f\
 assert.match(html, /function reach\(f,aim,max\)[\s\S]*?if\(!blocked\(x,z,y\)&&y<=f\.y\+3\.3\)/, 'teleport landing candidates must be collision-free');
 assert.match(html, /while\(P\.length&&Math\.hypot\(P\[0\]\.x-f\.x,P\[0\]\.z-f\.z\)<\.45[\s\S]*?mx=0;mz=0;/, 'bots must consume the final path waypoint and stop instead of charging into blocked targets');
 assert.ok(html.includes("effects.push({type:'ring',m,t:-i*.3,owner:f,x:f.x,y:f.y,z:f.z,hit:new Set(),a:f.face,arc});"), 'blue waves must retain their world-space origin');
-assert.match(html, /const ARENA_GEOMETRY=window\\.ArenaGeometry\\.create/);
+assert.ok(html.includes('const ARENA_GEOMETRY=window.ArenaGeometry.create('));
 assert.match(html, /if\(from&&solidBlocksSegment\(origin\|\|from,t\)\) return false/);
 assert.match(html, /!solidBlocksSegment\(e,t\)\) t\.held=\.1/);
 assert.match(html, /!solidBlocksSegment\(f,o\)\)\{beam2\(f,o/);
