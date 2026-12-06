@@ -68,3 +68,12 @@ This is the fixed-step simulation foundation used by the new server-authoritativ
 - Deterministic tests cover geometry, all seven classes, damage, cooldowns, bots, and match endings.
 - CI simulation checks cover 2, 5, and 10 human input streams with a ten-fighter total roster, including server-driven bots; tick duration and snapshot size are measured. Repeat these with 2, 5, and 10 real concurrent WebSocket clients under network load on the deployed service.
 - Only after real-device and deployed load gates pass should the legacy host-authoritative protocol be removed.
+
+
+## Восстановление соединения
+
+В authoritative-комнатах неожиданный WebSocket disconnect больше не удаляет игрока немедленно. Сервер сохраняет его fighter и input sequence на 20 секунд (настраивается через `ARENA_RECONNECT_GRACE_MS`, допустимый диапазон 100–60000 мс), выдаёт одноразовый 256-битный resume token и после истечения окна удаляет резерв игрока. Клиент хранит токен в localStorage отдельно для каждого room code; при повторном входе в ту же комнату токен возвращает прежний server player ID, а сервер ротирует токен. Явный выход через кнопку «Выйти из команды» отзывает токен и удаляет игрока сразу.
+
+Если отключается владелец, право запуска передаётся подключённому участнику, но отключённый игрок остаётся зарезервированным и при возврате не отбирает владение обратно. Resume welcome сообщает последний подтверждённый input sequence и счётчики Q/E/jump, чтобы перезагрузка страницы не привела к вечному отклонению новых пакетов.
+
+Ограничение: токен обеспечивает возврат после повторного подключения/перезагрузки в пределах grace window; это не переносит комнату между перезапусками процесса сервера и не гарантирует восстановление после истечения срока.
