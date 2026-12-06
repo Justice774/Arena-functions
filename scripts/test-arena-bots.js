@@ -23,6 +23,12 @@ assert.ok(Number.isFinite(input.aim.x) && Number.isFinite(input.aim.z));
 assert.ok(bot.ai, 'bot navigation/decision state is server-owned');
 assert.ok(bot.ai.targetScan > 0, 'bot target selection is cached between tactical scans');
 assert.equal(bot.ai.targetId, 'target', 'bot retains its selected server-side target');
+const replacementTarget = createFighterState({ id: 'replacement-target', kind: 'sin', team: 1, descriptor });
+replacementTarget.x = -6;
+replacementTarget.z = -3;
+target.alive = false;
+thinkBot(bot, [bot, target, replacementTarget], context, 2, 1 / 60, () => 0);
+assert.equal(bot.ai.targetId, 'replacement-target', 'bot immediately retargets when its current target dies');
 
 const emptyBot = createFighterState({ id: 'empty-bot', kind: 'exp', team: 2, bot: true, descriptor });
 const idle = thinkBot(emptyBot, [emptyBot], context, 1, 1 / 60, () => 0.5);
