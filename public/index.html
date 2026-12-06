@@ -1275,7 +1275,7 @@ function makePeerRooms(){
         else if(msg.type==='state'){latestState=msg.state;}
         else if(msg.type==='server_state'){latestState=msg.snapshot;}
         else if(msg.type==='owner_changed'){selfIsOwner=msg.ownerId===selfId;}
-        else if(msg.type==='error'){settle(false,new Error(msg.message||'Ошибка сервера'));}
+        else if(msg.type==='error'){const error=new Error(msg.message||'Ошибка сервера');settle(false,error);if(joined)say(error.message);}
         else if(msg.type==='room_closed'){closed=true;peerList=[];say('Хост закрыл комнату.');}
       });
       ws.addEventListener('close',()=>{closed=true;peerList=[];if(!joined)settle(false,new Error('Не удалось подключиться к серверу'));});
@@ -1362,6 +1362,7 @@ function leaveTeam(message){
 }
 function lobbyTick(){
   if(!net) return;
+  if(net.serverMode) net.isOwner=net.room.isOwner();
   const list=others();
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
@@ -1378,9 +1379,25 @@ function lobbyTick(){
 
 /* ----- хост ----- */
 function hostStart(){
-  const list=others().slice(0,7);
+  if(net&&net.serverMode){
+    if(!net.room.isOwner()) return;
+    const list=others().slice(0,9);
+    const together=$('coop').value==='1';
+    const maxBots=Math.max(0,10-1-list.length);
+    const nbots=Math.min(maxBots,Math.max(together||!list.length?1:0,+$('nbots').value));
+    const pool=Object.keys(KINDS).sort(()=>Math.random()-.5);
+    const bots=Array.from({length:nbots},(_,i)=>({kind:pool[i%pool.length],name:`Бот ${i+1}`}));
+    startMatch(()=>{player=addFighter(chosen,myNick(),false);});
+    coop=together;
+    net.count={q:0,e:0,j:0};net.seq=0;net.matchId=null;net.inputSent=0;
+    net.room.startMatch({mode:$('mode').value,difficulty:+$('diff').value,coop:together,bots})
+      .catch(error=>say(error.message||'Не удалось запустить матч'));
+    say('Сервер запускает матч…');
+    return;
+  }
+  const list=others().slice(0,9);
   coop=$('coop').value==='1';
-  const nbots=Math.min(8-1-list.length,Math.max(coop||!list.length?1:0,+$('nbots').value));
+  const nbots=Math.min(10-1-list.length,Math.max(coop||!list.length?1:0,+$('nbots').value));
   const together=coop;
   startMatch(()=>{
     coop=together;
