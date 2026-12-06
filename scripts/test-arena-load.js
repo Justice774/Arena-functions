@@ -12,7 +12,13 @@ for (const playerCount of [2, 5, 10]) {
       kind: ['root2','sin','sq','inv','exp','abs','tan'][i % 7]
     }), true);
   }
-  assert.ok(room.startMatch('p0', { mode: 'time', timeLimit: 60, bots: [] }));
+  const bots = Array.from({ length: 10 - playerCount }, (_, i) => ({
+    kind: ['root2','sin','sq','inv','exp','abs','tan'][i % 7],
+    name: 'Bot ' + i
+  }));
+  assert.ok(room.startMatch('p0', { mode: 'time', timeLimit: 60, bots }));
+  assert.equal(room.match.fighters.length, 10,
+    'each load scenario simulates ten total human and bot fighters');
   room.advance(0);
 
   const started = performance.now();
