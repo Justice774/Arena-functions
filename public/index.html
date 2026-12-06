@@ -1246,7 +1246,7 @@ requestAnimationFrame(frame);
 </script>
 <script>
 "use strict";
-/* ---------- Мультиплеер: бой считает хост, друзья шлют ему управление ---------- */
+/* ---------- Мультиплеер: сервер считает бой, клиенты отправляют только управление ---------- */
 let rooms=null;
 const CODE_ABC='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const clean=v=>String(v??'').replace(/[<>&"'`\\]/g,'').slice(0,14);
