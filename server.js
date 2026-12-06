@@ -34,6 +34,16 @@ function cancelPeerBroadcast(room) {
   if (room.broadcastTimer) clearTimeout(room.broadcastTimer);
   room.broadcastTimer = null;
 }
+function routeInput(room, ws, input) {
+  if (ws === room.host || !input || typeof input !== 'object' || Array.isArray(input)) return;
+  if (JSON.stringify(input).length > 2048) return;
+  send(room.host, { type:'input', id:ws.clientId, input });
+}
+function routeState(room, ws, state) {
+  if (ws !== room.host || !state || typeof state !== 'object' || Array.isArray(state)) return;
+  if (JSON.stringify(state).length > 12000) return;
+  for (const client of room.clients) if (client !== room.host) send(client, { type:'state', state });
+}
 function removeClient(ws) {
   const room = ws.room;
   if (!room) return;
@@ -123,6 +133,10 @@ wss.on('connection', ws => {
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
       schedulePeerBroadcast(room);
+    } else if (msg.type === 'input') {
+      routeInput(room, ws, msg.input);
+    } else if (msg.type === 'state') {
+      routeState(room, ws, msg.state);
     } else if (msg.type === 'leave') {
       removeClient(ws);
       try { ws.close(1000, 'Left room'); } catch {}
