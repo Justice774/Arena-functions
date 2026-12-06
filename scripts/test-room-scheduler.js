@@ -33,7 +33,12 @@ const rooms = new Map([['a', a], ['b', b], ['finished', finished], ['finishing',
 const sent = [];
 const metrics = tickActiveRooms(rooms, 1234.5, (room, snapshot) => sent.push([room.id, snapshot]));
 
-assert.deepEqual(metrics, { activeRooms: 3, advancedRooms: 3, totalSteps: 4, snapshots: 3, totalDroppedMs: 0, maxRoomAdvanceMs: metrics.maxRoomAdvanceMs });
+assert.equal(metrics.activeRooms, 3);
+assert.equal(metrics.advancedRooms, 3);
+assert.equal(metrics.totalSteps, 4);
+assert.equal(metrics.snapshots, 3);
+assert.equal(metrics.totalDroppedMs, 0);
+assert.ok(Number.isFinite(metrics.maxRoomAdvanceMs) && metrics.maxRoomAdvanceMs >= 0);
 assert.deepEqual(sent.map(entry => entry[0]), ['a', 'b', 'finishing']);
 assert.equal(sent[2][1].finished, true,
   'a match that finishes between snapshot boundaries emits a terminal snapshot');
@@ -42,6 +47,10 @@ assert.equal(b.game.lastNow, 1234.5);
 assert.equal(finished.game.lastNow, undefined, 'finished matches are not advanced');
 assert.equal(finishing.game.lastNow, 1234.5);
 const afterFinish = tickActiveRooms(rooms, 1242.5, (room, snapshot) => sent.push([room.id, snapshot]));
-assert.deepEqual(afterFinish, { activeRooms: 2, advancedRooms: 2, totalSteps: 3, snapshots: 2, totalDroppedMs: 0, maxRoomAdvanceMs: afterFinish.maxRoomAdvanceMs },
-  'finished room is skipped after its terminal snapshot has been sent');
+assert.equal(afterFinish.activeRooms, 2, 'finished room is skipped after its terminal snapshot has been sent');
+assert.equal(afterFinish.advancedRooms, 2);
+assert.equal(afterFinish.totalSteps, 3);
+assert.equal(afterFinish.snapshots, 2);
+assert.equal(afterFinish.totalDroppedMs, 0);
+assert.ok(Number.isFinite(afterFinish.maxRoomAdvanceMs) && afterFinish.maxRoomAdvanceMs >= 0);
 console.log('PASS: shared scheduler emits terminal snapshots on off-boundary match completion and skips finished/legacy rooms');
