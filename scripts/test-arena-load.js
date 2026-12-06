@@ -26,11 +26,11 @@ for (const playerCount of [2, 5, 10]) {
   for (let frame = 1; frame <= 300; frame++) {
     const now = frame * (1000 / 60);
     for (let i = 0; i < playerCount; i++) {
-      room.submitInput('p' + i, {
+      assert.equal(room.submitInput('p' + i, {
         seq: frame, mx: i % 2 ? -0.7 : 0.7, mz: 0.2,
         aiming: true, fire: frame % 20 === 0,
         aim: { x: 8 - i, y: 0, z: 12 }, q: 0, e: 0, jump: 0
-      }, now);
+      }, now), true, '60Hz input stream remains below the per-player packet limit');
     }
     totalSteps += room.advance(now).steps;
   }
