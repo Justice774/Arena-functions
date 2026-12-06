@@ -13,8 +13,8 @@ const step = (room, count, start = 100) => {
 
 test('eˣ basic sprout accelerates and deals distance-scaled damage on impact', () => {
   const room = new MatchRoom({ id: 'red-sprout' });
-  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -5, z: 0 });
-  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 0, z: 0 });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -10, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: -7, z: 0 });
   room.start(); red.shield = 0; target.shield = 0;
   room.submitInput(red.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
   room.step(STEP_SECONDS, 110);
