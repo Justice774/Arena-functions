@@ -399,8 +399,8 @@ function splash(owner,x,y,z,R,max,label){
   burst(x,y,z,owner.d.color,R);
   for(const t of fighters){
     if(!t.alive||!foe(owner,t)) continue;
-    const d=Math.hypot(t.x-x,t.y+.9-y,t.z-z);
-    if(d<R) hurt(t,max*(1-(d/R)**2),owner,label);
+    const dx=t.x-x,dy=t.y+.9-y,dz=t.z-z,d2=dx*dx+dy*dy+dz*dz;
+    if(d2<R*R){const d=Math.sqrt(d2);hurt(t,max*(1-(d/R)**2),owner,label);}
   }
 }
 const basic=color=>new THREE.MeshBasicMaterial({color,transparent:true,opacity:.7,depthWrite:false,side:THREE.DoubleSide});
@@ -436,7 +436,7 @@ function zone(o){
 }
 function inZone(e,t){
   const dx=t.x-e.x,dz=t.z-e.z,c=Math.cos(e.rot||0),n=Math.sin(e.rot||0);
-  return Math.abs(t.y-e.y)<2&&(e.square?Math.abs(dx*c-dz*n)<e.r+.4&&Math.abs(dx*n+dz*c)<e.r+.4:Math.hypot(dx,dz)<e.r+.4);
+  return Math.abs(t.y-e.y)<2&&(e.square?Math.abs(dx*c-dz*n)<e.r+.4&&Math.abs(dx*n+dz*c)<e.r+.4:dx*dx+dz*dz<(e.r+.4)*(e.r+.4));
 }
 function pillar(e,h){
   const w=e.square?e.r*2:e.r*1.3;
