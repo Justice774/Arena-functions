@@ -77,6 +77,16 @@ assert.equal(geometry.blocked(0, 0, 5), false, 'fighters above the wall are not 
 assert.equal(geometry.solidAt(0, 1, 0, owner), false, 'projectiles below a raised wall can pass underneath');
 assert.equal(geometry.solidAt(0, 3, 0, owner), true, 'projectiles crossing the wall height are blocked');
 assert.equal(geometry.solidAt(0, 5, 0, owner), false, 'projectiles above the wall are not blocked');
+sandbox.walls=[];
+sandbox.blocks=[{x0:-.1,x1:.1,z0:-1,z1:1,h:2}];
+const dashStop=geometry.sweepMove(-2,0,4,0,0);
+assert.ok(dashStop.x < -.6, 'fast dash must stop before a thin obstacle instead of tunnelling through it');
+assert.ok(dashStop.x > -1, 'swept movement should advance up to the obstacle face');
+const jumpOver=geometry.sweepMove(-2,0,4,0,0,.55,3);
+assert.ok(jumpOver.x > 1, 'a jump high enough to clear cover may pass over it');
+sandbox.blocks=[{x0:-.1,x1:.1,z0:-1,z1:1,h:2}];
+const slide=geometry.sweepMove(-2,0,4,2,0);
+assert.ok(slide.z > 1, 'diagonal movement should slide around a blocking face');
 sandbox.walls=[{owner,x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
 assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:0},{x:2,y:0,z:0}),true,'field damage is blocked by walls');
 sandbox.walls=[];
