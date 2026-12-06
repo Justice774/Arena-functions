@@ -257,6 +257,16 @@ function wallBlocksSegment(a,b){
   return false;
 }
 
+function solidBlocksSegment(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z;
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.25));
+  for(let i=1;i<steps;i++){
+    const t=i/steps;
+    if(solidAt(a.x+dx*t,a.y+dy*t+1,a.z+dz*t)) return true;
+  }
+  return false;
+}
+
 function makeBody(kind){
   const d=KINDS[kind],g=new THREE.Group(),body=new THREE.Group();
   const m=mat(d.color,{emissive:d.color,emissiveIntensity:.25,transparent:true});
@@ -572,7 +582,7 @@ function skillQ(f,aim){
     const geometry=new THREE.RingGeometry(1,1.14,32,1,f.face-Math.PI/2-arc,arc*2);
     const m=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:f.d.color,transparent:true,side:THREE.DoubleSide}));
     m.rotation.x=-Math.PI/2;m.position.set(f.x,f.y+.4,f.z);m.visible=false;scene.add(m);
-    effects.push({type:'ring',m,t:-i*.3,owner:f,hit:new Set(),a:f.face,arc});
+    effects.push({type:'ring',m,t:-i*.3,owner:f,x:f.x,y:f.y,z:f.z,hit:new Set(),a:f.face,arc});
   }
   if(k==='exp') growField(f,aim);
   if(k==='sq'){
@@ -990,7 +1000,9 @@ function updateEffects(dt){
         while(e.t>=e.nextTick&&e.t<=e.duration){
           for(const target of enemies(owner)){
             if(Math.abs(target.y-e.y)>=2||Math.hypot(target.x-e.x,target.z-e.z)>radius+.4) continue;
-            hurt(target,7,owner,'поле роста',{x:e.x,y:e.y,z:e.z});
+            const from={x:e.x,y:e.y,z:e.z},to={x:target.x,y:target.y,z:target.z};
+            if(solidBlocksSegment(from,to)) continue;
+            hurt(target,7,owner,'поле роста',from);
           }
           e.nextTick+=GAMEPLAY.FIELD_TICK_INTERVAL;
         }
