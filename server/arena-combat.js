@@ -7,10 +7,10 @@ function isEnemy(owner, target) {
   return owner !== target && owner.team !== target.team && target.alive;
 }
 
-function damageOptions(state, owner) {
+function damageOptions(state, owner, origin = owner) {
   return {
     difficulty: state.difficulty,
-    canHit: (_source, target) => !state.arena.geometry.solidBlocksSegment(owner, target)
+    canHit: (_source, target) => !state.arena.geometry.solidBlocksSegment(origin, target)
   };
 }
 
@@ -57,6 +57,67 @@ function startBasicAttack(fighter, aim, state) {
     points, hit: false
   });
   return true;
+}
+
+
+function reachableBeforeWall(fighter, aim, maxDistance, state) {
+  if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
+  const dx = aim.x - fighter.x, dz = aim.z - fighter.z;
+  const length = Math.hypot(dx, dz) || 1;
+  const limit = Math.min(length, maxDistance);
+  let point = null;
+  for (let distance = Math.min(0.4, limit); distance <= limit + 1e-9; distance += 0.4) {
+    const x = Math.max(-23, Math.min(23, fighter.x + dx / length * distance));
+    const z = Math.max(-23, Math.min(23, fighter.z + dz / length * distance));
+    const y = state.arena.geometry.groundAt(x, z, 0.55, 20);
+    const from = { x: fighter.x, y: fighter.y, z: fighter.z };
+    const to = { x, y, z };
+    if (state.arena.geometry.wallBlocksSegment(from, to) ||
+        state.arena.geometry.blocked(x, z, y)) break;
+    point = { x, y, z };
+  }
+  return point;
+}
+
+function startAbility(fighter, key, aim, state) {
+  if (!fighter || !state || !fighter.alive || fighter.leap || fighter.dash ||
+      (key !== 'q' && key !== 'e')) return false;
+  const cooldownKey = key === 'q' ? 'cdq' : 'cde';
+  if (fighter[cooldownKey] > 0) return false;
+  const abilityCooldown = fighter.d && fighter.d[key] && fighter.d[key][1];
+  if (!Number.isFinite(abilityCooldown) || abilityCooldown <= 0) return false;
+  fighter[cooldownKey] = abilityCooldown;
+
+  if (fighter.kind === 'exp' && key === 'q') {
+    const point = reachableBeforeWall(fighter, aim, 10, state);
+    if (!point) return true;
+    state.effects.push({
+      type: 'field', owner: fighter, x: point.x, y: point.y, z: point.z,
+      t: 0, nextTick: Gameplay.FIELD_FIRST_TICK, duration: Gameplay.FIELD_DURATION
+    });
+    return true;
+  }
+  if (fighter.kind === 'exp' && key === 'e') {
+    fighter.surge = Gameplay.RED_SURGE_DURATION;
+    fighter.overheat = Gameplay.RED_OVERHEAT_DURATION;
+    fighter.keep = 4;
+    return true;
+  }
+  if (fighter.kind === 'sin' && key === 'q') {
+    for (let i = 0; i < 3; i++) {
+      state.effects.push({
+        type: 'ring', owner: fighter, x: fighter.x, y: fighter.y, z: fighter.z,
+        t: -i * 0.3, angle: fighter.face, arc: Gameplay.SIN_ARC, hit: false
+      });
+    }
+    return true;
+  }
+  if (fighter.kind === 'sin' && key === 'e') {
+    fighter.shield = 1.3;
+    fighter.boost = 1.3;
+    return true;
+  }
+  return false;
 }
 
 function stepSprout(effect, state, dt) {
@@ -117,11 +178,61 @@ function stepWhip(effect, state) {
   return effect.t >= effect.duration + 0.2;
 }
 
+function stepField(effect, state, dt) {
+  const owner = effect.owner;
+  if (!owner.alive) return true;
+  effect.t += dt;
+  const radius = Gameplay.fieldRadius(effect.t);
+  while (effect.t >= effect.nextTick && effect.t <= effect.duration) {
+    for (const target of state.fighters) {
+      const dx = target.x - effect.x, dz = target.z - effect.z;
+      if (!isEnemy(owner, target) || Math.abs(target.y - effect.y) >= 2 ||
+          dx * dx + dz * dz > (radius + 0.4) ** 2) continue;
+      applyDamage(target, 7, owner,
+        damageOptions(state, owner, { x: effect.x, y: effect.y, z: effect.z }));
+    }
+    effect.nextTick += Gameplay.FIELD_TICK_INTERVAL;
+  }
+  return effect.t >= effect.duration;
+}
+
+function stepRing(effect, state, dt) {
+  effect.t += dt;
+  if (effect.t <= 0) return false;
+  const radius = effect.t * 11;
+  for (const target of state.fighters) {
+    if (effect.hit || !isEnemy(effect.owner, target)) continue;
+    const dx = target.x - effect.x, dz = target.z - effect.z;
+    const distanceSq = dx * dx + dz * dz;
+    const inner = Math.max(0, radius - 0.7), outer = radius + 0.7;
+    if (distanceSq < inner * inner || distanceSq > outer * outer ||
+        Math.abs(target.y - effect.y) >= 0.8 ||
+        !Gameplay.angleWithinArc(Math.atan2(dx, dz), effect.angle, effect.arc)) continue;
+    const from = { x: effect.x, y: effect.y, z: effect.z };
+    const to = { x: target.x, y: target.y, z: target.z };
+    let occluded = state.arena.geometry.wallBlocksSegment(from, to);
+    const steps = Math.ceil(Math.hypot(dx, dz) / 0.25);
+    for (let i = 1; !occluded && i < steps; i++) {
+      const t = i / steps;
+      if (state.arena.geometry.solidAt(
+        from.x + dx * t, from.y + (target.y - from.y) * t + 0.4,
+        from.z + dz * t, effect.owner
+      )) occluded = true;
+    }
+    if (occluded) continue;
+    applyDamage(target, 14, effect.owner, damageOptions(state, effect.owner, from));
+    effect.hit = true;
+  }
+  return radius >= 10;
+}
+
 function stepCombatEffects(state, dt) {
   for (let i = state.effects.length - 1; i >= 0; i--) {
     const effect = state.effects[i];
     let done = false;
     if (effect.type === 'sprout') done = stepSprout(effect, state, dt);
+    else if (effect.type === 'field') done = stepField(effect, state, dt);
+    else if (effect.type === 'ring') done = stepRing(effect, state, dt);
     else if (effect.type === 'whip') {
       effect.t += dt;
       done = stepWhip(effect, state);
@@ -130,4 +241,4 @@ function stepCombatEffects(state, dt) {
   }
 }
 
-module.exports = { startBasicAttack, stepCombatEffects };
+module.exports = { startBasicAttack, startAbility, stepCombatEffects };
