@@ -86,6 +86,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const closedRoom = await closedPromise;
   closedSocket.emit('message', { data: JSON.stringify({ type: 'room_closed' }) });
   assert.equal(closedRoom.isConnected, false, 'server room closure marks the client disconnected');
+  assert.equal(storage.has('arena.resume.arena-closed'), false, 'closed rooms discard their obsolete resume token');
   assert.equal(closedSocket.readyState, FakeWebSocket.CLOSED, 'server room closure releases the WebSocket');
   await wait(500);
   assert.equal(FakeWebSocket.instances.length, 4, 'closed rooms are never automatically rejoined');
