@@ -183,7 +183,7 @@ assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'wall placement outsid
 wallOwner.x=0;wallOwner.face=0;
 wallSandbox.fighters=[wallOwner,{x:0,y:0,z:2.4,alive:true}];
 assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'wall placement through another fighter is rejected');
-wallSandbox.fighters=[wallOwner,{x:0,y:0,z:5.7,alive:true}];
+wallSandbox.fighters=[wallOwner,{x:3.4,y:0,z:2.4,alive:true}];
 assert.equal(wallSandbox.invWallPlacement(wallOwner),null,'wall placement near its endpoint cannot clip a fighter radius');
 wallSandbox.fighters=[wallOwner,{x:0,y:3, z:2.4,alive:true}];
 assert.ok(wallSandbox.invWallPlacement(wallOwner),'fighters fully above the wall do not block placement');
