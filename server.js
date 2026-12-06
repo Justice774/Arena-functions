@@ -4,12 +4,14 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { performance } = require('node:perf_hooks');
 const { WebSocketServer, WebSocket } = require('ws');
+const { ArenaRoom, MAX_ROOM_PLAYERS } = require('./server/arena-room');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, 'public');
 const rooms = new Map();
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = MAX_ROOM_PLAYERS;
 const MAX_MESSAGE = 16 * 1024;
 
 function send(ws, data) {
@@ -35,12 +37,17 @@ function cancelPeerBroadcast(room) {
   room.broadcastTimer = null;
 }
 function routeInput(room, ws, input) {
-  if (ws === room.host || !input || typeof input !== 'object' || Array.isArray(input)) return;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return;
   if (JSON.stringify(input).length > 2048) return;
+  if (room.authoritative) {
+    room.game.submitInput(ws.clientId, input, performance.now());
+    return;
+  }
+  if (ws === room.host) return;
   send(room.host, { type:'input', id:ws.clientId, input });
 }
 function routeState(room, ws, state) {
-  if (ws !== room.host || !state || typeof state !== 'object' || Array.isArray(state)) return;
+  if (room.authoritative || ws !== room.host || !state || typeof state !== 'object' || Array.isArray(state)) return;
   if (JSON.stringify(state).length > 12000) return;
   for (const client of room.clients) if (client !== room.host) send(client, { type:'state', state });
 }
@@ -50,6 +57,26 @@ function removeClient(ws) {
   room.clients.delete(ws);
   ws.room = null;
   cancelPeerBroadcast(room);
+  if (room.authoritative) {
+    room.game.removePlayer(ws.clientId);
+    if (room.clients.size === 0) {
+      if (room.tickTimer) clearInterval(room.tickTimer);
+      room.tickTimer = null;
+      room.game.stop();
+      rooms.delete(room.id);
+      return;
+    }
+    if (room.host === ws) {
+      const nextOwnerId = room.game.ownerId;
+      room.host = [...room.clients].find(client => client.clientId === nextOwnerId) || null;
+      for (const client of room.clients) {
+        client.presence = { ...(client.presence || {}), host: client === room.host };
+      }
+      for (const client of room.clients) send(client, { type: 'owner_changed', ownerId: nextOwnerId });
+    }
+    broadcastPeers(room);
+    return;
+  }
   if (room.host === ws) {
     for (const client of room.clients) send(client, { type: 'room_closed' });
     rooms.delete(room.id);
@@ -109,18 +136,35 @@ wss.on('connection', ws => {
       let room = rooms.get(msg.room);
       if (msg.role === 'host') {
         if (room) return send(ws, { type:'error', message:'Комната с таким кодом уже существует' });
-        room = { id:msg.room, host:ws, clients:new Set(), broadcastTimer:null };
+        const authoritative = msg.authoritative === true;
+        room = {
+          id:msg.room, host:ws, clients:new Set(), broadcastTimer:null,
+          authoritative, game: authoritative ? new ArenaRoom({ id: msg.room, ownerId: ws.clientId }) : null,
+          tickTimer:null
+        };
         rooms.set(msg.room, room);
       } else if (!room || !room.host || room.host.readyState !== WebSocket.OPEN) {
         return send(ws, { type:'error', message:'Команда с таким кодом не найдена' });
       }
+      if (room.authoritative !== (msg.authoritative === true)) {
+        return send(ws, { type:'error', message:'Несовместимый режим комнаты' });
+      }
+      if (room.authoritative && room.game.runtime) {
+        return send(ws, { type:'error', message:'Матч уже начался. Дождись следующего.' });
+      }
       if (room.clients.size >= MAX_PLAYERS) {
         if (msg.role === 'host') rooms.delete(msg.room);
-        return send(ws, { type:'error', message:'В комнате уже максимум игроков (8)' });
+        return send(ws, { type:'error', message:'В комнате уже максимум игроков (10)' });
       }
       ws.room = room;
       room.clients.add(ws);
-      send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room) });
+      if (room.authoritative && !room.game.addPlayer(ws.clientId, ws.presence)) {
+        room.clients.delete(ws);
+        ws.room = null;
+        if (msg.role === 'host') rooms.delete(msg.room);
+        return send(ws, { type:'error', message:'Не удалось добавить игрока в комнату' });
+      }
+      send(ws, { type:'welcome', id:ws.clientId, peers:snapshot(room), authoritative:room.authoritative===true });
       broadcastPeers(room);
       return;
     }
@@ -132,11 +176,26 @@ wss.on('connection', ws => {
       const patch = msg.presence;
       if (JSON.stringify(patch).length > 12000) return;
       ws.presence = { ...ws.presence, ...patch };
+      if (room.authoritative) room.game.updatePresence(ws.clientId, patch);
       schedulePeerBroadcast(room);
     } else if (msg.type === 'input') {
       routeInput(room, ws, msg.input);
     } else if (msg.type === 'state') {
       routeState(room, ws, msg.state);
+    } else if (msg.type === 'start_match' && room.authoritative) {
+      if (ws !== room.host) return send(ws, { type:'error', message:'Только владелец комнаты может начать матч' });
+      const matchId = room.game.startMatch(ws.clientId, msg.settings || {});
+      if (!matchId) return send(ws, { type:'error', message:'Не удалось запустить матч' });
+      room.tickTimer = setInterval(() => {
+        if (!rooms.has(room.id) || !room.game || !room.game.runtime) return;
+        const result = room.game.advance(performance.now());
+        if (result.snapshot) {
+          for (const client of room.clients) send(client, { type:'server_state', snapshot:result.snapshot });
+        }
+      }, 8);
+      room.tickTimer.unref();
+      const initial = room.game.snapshot(performance.now());
+      for (const client of room.clients) send(client, { type:'server_state', snapshot:initial });
     } else if (msg.type === 'leave') {
       removeClient(ws);
       try { ws.close(1000, 'Left room'); } catch {}
