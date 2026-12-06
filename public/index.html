@@ -1053,7 +1053,7 @@ function updateFighter(f,dt){
     if(f.dash){
       const D=f.dash;D.t+=dt;const a=D.t<D.dur/2?D.a:D.b;
       mx=Math.sin(a);mz=Math.cos(a);sp=D.speed;
-      for(const t of enemies(f)) if(!D.hit.has(t)&&Math.hypot(t.x-f.x,t.z-f.z)<1.8&&Math.abs(t.y-f.y)<2){D.hit.add(t);hurt(t,D.dmg,f,D.label);}
+      for(const t of enemies(f)){const dx=t.x-f.x,dz=t.z-f.z;if(!D.hit.has(t)&&dx*dx+dz*dz<3.24&&Math.abs(t.y-f.y)<2){D.hit.add(t);hurt(t,D.dmg,f,D.label);}}
       burst(f.x,f.y+1,f.z,f.d.color,.5);
       if(D.t>D.dur) f.dash=null;
     }
@@ -1091,7 +1091,7 @@ function updateEffects(dt){
         e.m.position.set(x,e.y+1,z);
         if(solidAt(x,e.y+1,z,e.owner)){done=true;break;}
         for(const target of enemies(e.owner)){
-          if(target.shield>0||Math.abs(target.y-e.y)>2.2||Math.hypot(target.x-x,target.z-z)>e.width) continue;
+          const dx=target.x-x,dz=target.z-z;if(target.shield>0||Math.abs(target.y-e.y)>2.2||dx*dx+dz*dz>e.width*e.width) continue;
           hurt(target,GAMEPLAY.sproutDamage(e.totalDistance-.6),e.owner,'росток eˣ');
           burst(x,e.y+1,z,e.owner.d.color,.7);done=true;break;
         }
@@ -1106,7 +1106,7 @@ function updateEffects(dt){
         e.m.material.opacity=.13+.1*Math.min(1,e.t/GAMEPLAY.FIELD_DURATION);
         while(e.t>=e.nextTick&&e.t<=e.duration){
           for(const target of enemies(owner)){
-            if(Math.abs(target.y-e.y)>=2||Math.hypot(target.x-e.x,target.z-e.z)>radius+.4) continue;
+            const dx=target.x-e.x,dz=target.z-e.z;if(Math.abs(target.y-e.y)>=2||dx*dx+dz*dz>(radius+.4)*(radius+.4)) continue;
             hurt(target,7,owner,'поле роста',{x:e.x,y:e.y,z:e.z});
           }
           e.nextTick+=GAMEPLAY.FIELD_TICK_INTERVAL;
@@ -1120,12 +1120,12 @@ function updateEffects(dt){
           let first=null,along=Infinity;
           for(const target of enemies(e.owner)){
             if(target.shield>0||Math.abs(target.y-e.y)>2.2) continue;
-            let closest=Infinity,targetAlong=Infinity;
+            let closestSq=Infinity,targetAlong=Infinity;
             for(let j=0;j<e.points.length;j++){
-              const p=e.points[j],d=Math.hypot(target.x-p.x,target.z-p.z);
-              if(d<closest){closest=d;targetAlong=j;}
+              const p=e.points[j],dx=target.x-p.x,dz=target.z-p.z,d2=dx*dx+dz*dz;
+              if(d2<closestSq){closestSq=d2;targetAlong=j;}
             }
-            if(closest<=.55&&targetAlong<along){first=target;along=targetAlong;}
+            if(closestSq<=.3025&&targetAlong<along){first=target;along=targetAlong;}
           }
           if(first) hurt(first,GAMEPLAY.sinWhipDamage(e.crest),e.owner,e.crest?'гребень синусоиды':'хлыст-синусоида');
           e.hit=true;
@@ -1138,8 +1138,8 @@ function updateEffects(dt){
         const radius=e.t*11;e.m.visible=true;e.m.scale.set(radius,radius,1);
         for(const target of enemies(e.owner)){
           if(e.hit.size) break;
-          const dx=target.x-e.x,dz=target.z-e.z,d=Math.hypot(dx,dz);
-          if(Math.abs(d-radius)>=.7||Math.abs(target.y+.4-(e.y+.4))>=.8||
+          const dx=target.x-e.x,dz=target.z-e.z,d2=dx*dx+dz*dz,inner=Math.max(0,radius-.7),outer=radius+.7;
+          if(d2<inner*inner||d2>outer*outer||Math.abs(target.y-e.y)>=.8||
              !GAMEPLAY.angleWithinArc(Math.atan2(dx,dz),e.a,e.arc)) continue;
           const from={x:e.x,y:e.y,z:e.z},to={x:target.x,y:target.y,z:target.z};
           let occluded=wallBlocksSegment(from,to);
@@ -1165,8 +1165,8 @@ function updateEffects(dt){
       const r=e.t*11;e.m.visible=true;e.m.scale.set(r,r,1);e.m.material.opacity=Math.max(0,1-r/10);
       for(const t of fighters){
         if(!t.alive||!foe(e.owner,t)||e.hit.has(t)) continue;
-        const d=Math.hypot(t.x-e.m.position.x,t.z-e.m.position.z),dy=t.y+.4-e.m.position.y;
-        if(Math.abs(d-r)<.7&&dy>-.8&&dy<.8){e.hit.add(t);hurt(t,14,e.owner,'волна');}
+        const dx=t.x-e.m.position.x,dz=t.z-e.m.position.z,d2=dx*dx+dz*dz,inner=Math.max(0,r-.7),outer=r+.7,dy=t.y+.4-e.m.position.y;
+        if(d2>=inner*inner&&d2<=outer*outer&&dy>-.8&&dy<.8){e.hit.add(t);hurt(t,14,e.owner,'волна');}
       }
       done=r>=10;
     }
