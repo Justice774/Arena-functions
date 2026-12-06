@@ -700,8 +700,13 @@ function skillE(f,aim){
 // поиск пути по сетке 1×1: учитывает стены, высоту уступов и прыжок
 const NAV=ARENA*2,JUMP=1.7,STEPS=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
 const cellOf=v=>clamp(Math.floor(v+ARENA),0,NAV-1),mid=i=>i-ARENA+.5;
+// Static cover never moves: bake its walkable height once instead of rescanning
+// every block for every cell every time a bot recalculates its route.
+const NAV_FLOOR=new Float32Array(NAV*NAV);
+for(let j=0;j<NAV;j++) for(let i=0;i<NAV;i++)
+  NAV_FLOOR[j*NAV+i]=groundAt(mid(i),mid(j),.55,99);
 function navHeight(x,z){
-  const floor=groundAt(x,z,.55,99);
+  const floor=NAV_FLOOR[cellOf(z)*NAV+cellOf(x)];
   // Match fighter collision vertically: raised walls can be passed underneath,
   // while a wall that overlaps the fighter's body remains impassable.
   for(const w of walls){
