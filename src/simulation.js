@@ -594,7 +594,8 @@ class MatchRoom {
       } else if (fighter.kind === 'exp') {
         const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
         const length = Math.hypot(dx, dz) || 1, distance = Math.min(length, 10);
-        const x = fighter.x + dx / length * distance, z = fighter.z + dz / length * distance;
+        const x = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.x + dx / length * distance));
+        const z = Math.max(-ARENA_HALF_SIZE + 0.5, Math.min(ARENA_HALF_SIZE - 0.5, fighter.z + dz / length * distance));
         const y = groundAt(x, z, 0.1, 20, this.blocks);
         this.fields.push({ id: ++this.fieldSeq, owner: fighter.id, x, y, z, t: 0, duration: 3, nextTick: 0.8, tickIndex: 0, startRadius: 0.9, maxRadius: 3 });
       } else if (fighter.kind === 'tan') {
