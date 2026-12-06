@@ -24,6 +24,8 @@ function createMatchState(options = {}) {
     fighters,
     matchId: String(options.matchId || ''),
     effects: [],
+    events: [],
+    eventSeq: 0,
     elapsed: 0,
     tick: 0,
     mode: options.mode === 'time' ? 'time' : 'frags',
@@ -43,6 +45,20 @@ function createMatchState(options = {}) {
       thinkBot(fighter, roster, botContext, difficulty, dt, state.random);
   }
   return state;
+}
+
+function recordCombatEvent(state, type, fighter, aim, previous = {}) {
+  const point = aim && Number.isFinite(aim.x) && Number.isFinite(aim.y) && Number.isFinite(aim.z)
+    ? { x: aim.x, y: aim.y, z: aim.z } : { x: fighter.x, y: fighter.y, z: fighter.z };
+  state.events.push({
+    seq: ++state.eventSeq, type, fighterId: fighter.id,
+    face: fighter.face, aim: point,
+    squared: Number.isFinite(previous.squared) ? previous.squared : fighter.squared,
+    series: Number.isFinite(previous.series) ? previous.series : fighter.series,
+    seriesT: Number.isFinite(previous.seriesT) ? previous.seriesT : fighter.seriesT,
+    x_: Number.isFinite(previous.x_) ? previous.x_ : fighter.x_
+  });
+  if (state.events.length > 128) state.events.splice(0, state.events.length - 128);
 }
 
 function readInput(inputs, id) {
@@ -84,10 +100,20 @@ function simulateMatchTick(state, inputs, dt, tick) {
     }
     const wasLeaping = !!fighter.leap;
     if (controls.fire && !(fighter.kind === 'exp' && controls.e && fighter.cde <= 0)) {
-      startBasicAttack(fighter, controls.aim, state);
+      const previous = {
+        squared: fighter.squared, series: fighter.series,
+        seriesT: fighter.seriesT, x_: fighter.x_
+      };
+      if (startBasicAttack(fighter, controls.aim, state)) {
+        recordCombatEvent(state, 'a', fighter, controls.aim, previous);
+      }
     }
-    if (controls.q) startAbility(fighter, 'q', controls.qAim || controls.aim, state);
-    if (controls.e) startAbility(fighter, 'e', controls.aim, state);
+    if (controls.q && startAbility(fighter, 'q', controls.qAim || controls.aim, state)) {
+      recordCombatEvent(state, 'q', fighter, controls.qAim || controls.aim);
+    }
+    if (controls.e && startAbility(fighter, 'e', controls.aim, state)) {
+      recordCombatEvent(state, 'e', fighter, controls.aim);
+    }
     if (fighter.dash) {
       for (const target of state.fighters) {
         if (target === fighter || !target.alive || target.team === fighter.team ||
@@ -175,6 +201,7 @@ function serializeMatchState(state) {
     timeLimit: state.timeLimit,
     goal: state.goal,
     finished: state.finished,
+    events: state.events,
     winnerId: state.winnerId,
     winnerTeam: state.winnerTeam,
     draw: state.draw,
