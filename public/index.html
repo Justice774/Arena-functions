@@ -102,6 +102,8 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+const GAMEPLAY=window.ArenaGameplay;
+if(!GAMEPLAY) throw new Error('Arena gameplay helpers failed to load');
 if(typeof THREE==='undefined'){$('menu').innerHTML='<h1>Не удалось загрузить 3D-библиотеку</h1><p>Проверь интернет и обнови страницу.</p>';}
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
