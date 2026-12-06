@@ -324,14 +324,37 @@ function addFighter(kind,name,bot){
   fighters.push(f);spawn(f);return f;
 }
 function spawn(f){
-  let best=null,bd=-1;
-  for(const [x,z] of [[-19,-19],[19,19],[-19,19],[19,-19],[0,-20],[0,20],[-20,0],[20,0]]){
-    const md=Math.min(99,...fighters.filter(o=>o!==f&&o.alive).map(o=>Math.hypot(o.x-x,o.z-z)))+rnd(0,4);
-    if(md>bd){bd=md;best=[x,z];}
+  const preferred=[[-19,-19],[19,19],[-19,19],[19,-19],[0,-20],[0,20],[-20,0],[20,0]];
+  const candidates=[];
+  for(const [x,z] of preferred)candidates.push([x,z]);
+  // Dynamic walls can cover a preferred spawn. Search inward for a free cell.
+  for(let ring=0;ring<=10;ring++) for(let x=-20;x<=20;x+=2) for(const z of [-20+ring*2,20-ring*2]){
+    if(Math.abs(z)>20)continue;
+    candidates.push([x,z]);
   }
-  Object.assign(f,{x:best[0],z:best[1],vy:0,hp:f.d.hp,alive:true,dead:0,calm:0,shield:1.5,guard:0,absorb:0,boost:0,squared:0,keep:0,x_:0,lock:null,lockT:0,sick:null,echo:0,held:0,series:0,seriesT:0,
+  for(let ring=1;ring<=10;ring++) for(let z=-20;z<=20;z+=2) for(const x of [-20+ring*2,20-ring*2]){
+    if(Math.abs(x)>20)continue;
+    candidates.push([x,z]);
+  }
+  let best=null,bd=-1;
+  for(const [x,z] of candidates){
+    const y=groundAt(x,z,.55,20);
+    if(blocked(x,z,y,.55))continue;
+    const md=Math.min(99,...fighters.filter(o=>o!==f&&o.alive).map(o=>Math.hypot(o.x-x,o.z-z)))+rnd(0,4);
+    if(md>bd){bd=md;best=[x,y,z];}
+  }
+  // Last-resort recovery for a fully obstructed arena: retain a valid bounded
+  // position rather than placing the fighter inside a known solid.
+  if(!best){
+    for(let x=-22;x<=22&&!best;x+=1)for(let z=-22;z<=22;z+=1){
+      const y=groundAt(x,z,.55,20);
+      if(!blocked(x,z,y,.55)){best=[x,y,z];break;}
+    }
+  }
+  if(!best)best=[clamp(f.x||0,-ARENA+.6,ARENA-.6),f.y||0,clamp(f.z||0,-ARENA+.6,ARENA-.6)];
+  Object.assign(f,{x:best[0],y:best[1],z:best[2],vy:0,hp:f.d.hp,alive:true,dead:0,calm:0,shield:1.5,guard:0,absorb:0,boost:0,squared:0,keep:0,x_:0,lock:null,lockT:0,sick:null,echo:0,held:0,series:0,seriesT:0,
     leap:null,dash:null,surge:0,overheat:0,cd:0,cdq:0,cde:0});
-  f.y=groundAt(f.x,f.z,.55,10);f.face=Math.atan2(-f.x,-f.z);f.mesh.g.visible=true;
+  f.face=Math.atan2(-f.x,-f.z);f.mesh.g.visible=true;
 }
 
 function floatText(x,y,z,s,color){
@@ -963,7 +986,13 @@ function updateFighter(f,dt){
     const ty=L.y0+(L.y1-L.y0)*k+20*k*(1-k); // та самая парабола
     const moved=sweepMove(f.x,f.z,tx-f.x,tz-f.z,f.y,.55,ty);
     f.x=moved.x;f.z=moved.z;f.y=moved.y;
-    if(k>=1){f.leap=null;f.vy=0;splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');}
+    if(k>=1){
+      f.leap=null;f.vy=0;
+      // The sampled arc can be stopped by cover; always settle on the actual
+      // landing surface instead of leaving the fighter suspended in mid-air.
+      f.y=groundAt(f.x,f.z,.55,20);
+      splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');
+    }
   }else{
     const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
     const redSpeed=f.kind==='exp'?GAMEPLAY.redMoveMultiplier(f.surge,f.overheat):1;
