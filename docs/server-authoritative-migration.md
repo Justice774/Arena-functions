@@ -34,13 +34,14 @@ This is a tested foundation, **not yet wired to live matches**. The callback sti
 - `server/arena-simulation.js`: first server-side fighter movement slice. It runs movement, normalized directional input, facing, ground jump/gravity, sampled leap travel, dash travel, and existing speed modifiers using the shared geometry module. It has no Three.js or DOM dependency.
 - `server/arena-lifecycle.js`: server-owned fighter state, health regeneration, damage modifiers, death, spawn selection, and respawn. Damage rejects self-hits, friendly fire, invalid/overflowing damage, and uses the existing bot difficulty damage multipliers by default.
 - `server/arena-match.js`: composes lifecycle and movement into a renderer-independent match tick, obtains bot input only through a server callback, and serializes a restricted snapshot without exposing mutable class descriptors.
+- `server/arena-combat.js`: first combat slice for server-owned red/blue basic attacks and Q/E, plus root2 and square basic attacks. Projectile/field/wave/whip/triangle/zone resolution uses server geometry and the shared damage resolver. Other classes' combat rules remain to be ported.
 - `public/arena-geometry.js` and `public/arena-world.js`: shared collision and static map definitions.
 - Automated tests cover the movement slice and room runtime. These modules are **not yet connected to live WebSocket rooms**; the current live game remains host-authoritative.
 
 ## Migration order
 
 1. **Shared world and geometry complete:** deterministic arena geometry/collision helpers live in `public/arena-geometry.js`, and the 16 static cover blocks are defined in `public/arena-world.js`. Both browser and Node can load them.
-2. **Movement and lifecycle slices implemented:** `server/arena-simulation.js` owns tested movement; `server/arena-lifecycle.js` owns tested health, damage, timers, death and respawn; `server/arena-match.js` composes those into server match ticks. Next, port all seven classes' basic/Q/E abilities and match scoring. Preserve existing balance and wall/cover rules.
+2. **Movement and lifecycle slices implemented:** `server/arena-simulation.js` owns tested movement; `server/arena-lifecycle.js` owns tested health, damage, timers, death and respawn; `server/arena-match.js` composes those into server match ticks. Next, port the remaining classes' basic/Q/E abilities, dash/leap/collision damage, and match scoring. Preserve existing balance and wall/cover rules.
 3. Port bot decision-making and navigation to the server; clients must never decide bot actions.
 4. Replace host/client room roles with room owner metadata only. Every participant, including the creator, submits input to the server. No participant sends authoritative state.
 5. Broadcast server snapshots; clients interpolate remote entities and use bounded local prediction/reconciliation for their own fighter.
