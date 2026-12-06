@@ -1406,7 +1406,7 @@ async function enterTeam(role,code){
   let room;
   try{room=await rooms.join('arena-'+code.toLowerCase(),role);}
   catch(e){say('Не получилось подключиться. Попробуй ещё раз.');$('mpCreate').disabled=$('mpEnter').disabled=false;return;}
-  net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),resumePending:room.resumed===true,count:{q:num(room.inputCounters?.q),e:num(room.inputCounters?.e),j:num(room.inputCounters?.jump)},seq:Math.max(0,Number.isSafeInteger(room.lastInputSeq)?room.lastInputSeq:0),log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null};
+  net={role,room,code,serverMode:room.serverMode===true,isOwner:room.isOwner(),resumePending:room.resumed===true,count:{q:num(room.inputCounters?.q),e:num(room.inputCounters?.e),j:num(room.inputCounters?.jump)},seq:Math.max(0,Number.isSafeInteger(room.lastInputSeq)?room.lastInputSeq:0),log:[],seen:0,match:0,sent:0,inputSent:0,since:performance.now(),hostSeen:performance.now(),game:null,lastSnapshotArrival:0,snapshotJitter:0,interpolationDelay:100};
   if(net.serverMode){
     room.onStatus(status=>{
       if(!net||net.room!==room)return;
@@ -1601,6 +1601,28 @@ function predictLocalMovement(f,input,dt){
   f.y+=f.vy*dt;
   if(f.y<=floor){f.y=floor;f.vy=0;}
 }
+function sampleRemoteSnapshot(samples, renderTime, maxExtrapolationMs=75){
+  if(!Array.isArray(samples)||samples.length===0)return null;
+  if(samples.length===1)return {...samples[0]};
+  let a=samples[0],b=samples[1];
+  if(renderTime<=a.time)return {...a};
+  for(let i=1;i<samples.length;i++){
+    b=samples[i];a=samples[i-1];
+    if(renderTime<=b.time){
+      const span=b.time-a.time;
+      const t=span>0?clamp((renderTime-a.time)/span,0,1):1;
+      const da=Math.atan2(Math.sin(b.face-a.face),Math.cos(b.face-a.face));
+      return {time:renderTime,x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t,face:a.face+da*t};
+    }
+  }
+  a=samples[samples.length-2];b=samples[samples.length-1];
+  const span=b.time-a.time;
+  const ahead=clamp(renderTime-b.time,0,maxExtrapolationMs);
+  if(span<=0||ahead<=0)return {...b};
+  const scale=ahead/span;
+  const da=Math.atan2(Math.sin(b.face-a.face),Math.cos(b.face-a.face));
+  return {time:renderTime,x:b.x+(b.x-a.x)*scale,y:b.y+(b.y-a.y)*scale,z:b.z+(b.z-a.z)*scale,face:b.face+da*scale};
+}
 function serverStep(dt){
   if(net.serverMode&&!net.room.isConnected)return;
   const snapshot=net.room.latestState();
@@ -1609,7 +1631,16 @@ function serverStep(dt){
   const sampleTime=performance.now();
   const selfId=net.room.peers().find(p=>p.sameTab)?.peer;
   const newSnapshot=snapshot.tick!==net.lastSnapshotTick;
-  if(newSnapshot) net.lastSnapshotTick=snapshot.tick;
+  if(newSnapshot){
+    net.lastSnapshotTick=snapshot.tick;
+    if(net.lastSnapshotArrival>0){
+      const interval=Math.max(0,sampleTime-net.lastSnapshotArrival);
+      const deviation=Math.abs(interval-50);
+      net.snapshotJitter=net.snapshotJitter*.8+deviation*.2;
+      net.interpolationDelay=clamp(100+net.snapshotJitter*2,100,220);
+    }
+    net.lastSnapshotArrival=sampleTime;
+  }
   const ownSnapshot=(snapshot.players||[]).find(p=>p.id===selfId);
   if(newSnapshot&&Number.isSafeInteger(ownSnapshot?.lastInputSeq)){
     net.lastAckSeq=Math.max(net.lastAckSeq??-1,ownSnapshot.lastInputSeq);
@@ -1655,26 +1686,18 @@ function serverStep(dt){
     if(newSnapshot&&f!==player){
       if(!Array.isArray(f.netSamples)) f.netSamples=[];
       f.netSamples.push({time:sampleTime,x,y,z,face});
-      if(f.netSamples.length>6) f.netSamples.shift();
+      if(f.netSamples.length>12) f.netSamples.shift();
     }
     f.mesh.g.visible=!!v.alive;
     if(f.tag) f.tag.style.display=v.gone?'none':'';
   }
   replayServerEvents(g.events||[]);
-  const renderTime=sampleTime-100;
+  const renderTime=sampleTime-(net.interpolationDelay||100);
   for(const f of fighters){
     if(f.tx===undefined) continue;
     if(f!==player){
-      const samples=f.netSamples||[];
-      if(samples.length){
-        let a=samples[0],b=samples[samples.length-1];
-        for(let i=1;i<samples.length;i++) if(samples[i].time>=renderTime){a=samples[i-1];b=samples[i];break;}
-        const span=b.time-a.time;
-        const t=span>0?clamp((renderTime-a.time)/span,0,1):1;
-        f.x=a.x+(b.x-a.x)*t;f.y=a.y+(b.y-a.y)*t;f.z=a.z+(b.z-a.z)*t;
-        const da=Math.atan2(Math.sin(b.face-a.face),Math.cos(b.face-a.face));
-        f.face=a.face+da*t;
-      }
+      const sample=sampleRemoteSnapshot(f.netSamples||[],renderTime,75);
+      if(sample){f.x=sample.x;f.y=sample.y;f.z=sample.z;f.face=sample.face;}
     }else if(!localControls?.aiming){
       const d=f.tface-f.face;f.face+=Math.atan2(Math.sin(d),Math.cos(d))*Math.min(1,Math.max(0,dt)*14);
     }
