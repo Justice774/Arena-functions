@@ -67,7 +67,8 @@ function stepMovement(fighter, input, dt, arena) {
     const speed = (fighter.d && fighter.d.speed || 1) *
       (fighter.boost > 0 ? 1.45 : 1) * redSpeed *
       (fighter.guard > 0 ? 0.7 : 1) * (fighter.held > 0 ? 0.15 : 1);
-    let baseSpeed = (fighter.bot ? [5, 6, 6.8][fighter.difficulty || 1] : 7.2);
+    const botDifficulty = Number.isFinite(fighter.difficulty) ? Math.max(0, Math.min(2, Math.floor(fighter.difficulty))) : 1;
+    let baseSpeed = (fighter.bot ? [5, 6, 6.8][botDifficulty] : 7.2);
     let movementSpeed = baseSpeed * speed;
     if (fighter.dash) {
       const dash = fighter.dash;
