@@ -155,14 +155,18 @@ console.log('PASS: bot path completion does not stall or revert to blocked strai
 const navStart=gameScript.indexOf('function navHeight(');
 const navEnd=gameScript.indexOf('function findPath(',navStart);
 if(navStart<0||navEnd<=navStart) throw new Error('Could not isolate bot navigation height helper');
-const navSandbox={walls:[],blocks:[],FIGHTER_HEIGHT:1.9,groundAt:(x,z,r,y)=>{
-  let g=0;for(const b of navSandbox.blocks)if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35)g=Math.max(g,b.h);return g;
-}};
-vm.runInNewContext(gameScript.slice(navStart,navEnd),navSandbox,{filename:'public/index.html:bot-nav-height'});
+const navSandbox={ARENA:24,NAV:48,walls:[],blocks:[{x0:-2,x1:2,z0:-2,z1:2,h:1}],FIGHTER_HEIGHT:1.9,
+  clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
+  groundAt:(x,z,r,y)=>{
+    let g=0;for(const b of navSandbox.blocks)if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35)g=Math.max(g,b.h);return g;
+  }};
+vm.runInNewContext(gameScript.slice(gameScript.indexOf('const NAV=ARENA*2'),navEnd),navSandbox,{filename:'public/index.html:bot-nav-height'});
+assert.equal(navSandbox.navHeight(0,0),1,'static navigation cache preserves platform height');
+assert.equal(navSandbox.navHeight(5,5),0,'static navigation cache preserves ordinary floor height');
 navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:2.4,h:5}];
-assert.equal(navSandbox.navHeight(0,0),0,'bots can navigate under a raised wall when their full body clears its underside');
-navSandbox.blocks=[{x0:-2,x1:2,z0:-2,z1:2,h:1}];
-assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a raised wall when standing on a platform that intersects it');
+assert.equal(navSandbox.navHeight(0,0),1,'bots can navigate under a raised wall when their full body clears its underside');
+navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:0,h:2.6}];
+assert.equal(navSandbox.navHeight(0,0),99,'bots cannot route through a wall intersecting their body');
 assert.equal(navSandbox.navHeight(0,0.9),99,'bots cannot route through the wall thickness');
 console.log('PASS: bot navigation respects raised-wall vertical clearance');
 
