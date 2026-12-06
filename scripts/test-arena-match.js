@@ -93,6 +93,13 @@ assert.equal(coopTimed.winnerTeam, 1, 'co-op timed match compares team totals');
   for (const key of ['guard','absorb','boost','keep','held','squared','series','seriesT','x_','surge','overheat']) {
     assert.equal(s[key], f[key], 'snapshot exposes ' + key + ' for client visuals');
   }
+  assert.equal(s.specialMove, false, 'ordinary movement is eligible for client prediction');
+  f.leap = { t: 0.1, T: 0.5 };
+  assert.equal(serializeMatchState(createMatchState({ fighters: [f] })).fighters[0].specialMove, true,
+    'leap is flagged so the client does not predict a server-driven special move');
+  f.leap = null; f.dash = { t: 0.1, dur: 0.5 };
+  assert.equal(serializeMatchState(createMatchState({ fighters: [f] })).fighters[0].specialMove, true,
+    'dash is flagged so the client does not predict a server-driven special move');
 }
 
 {
