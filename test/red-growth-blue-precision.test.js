@@ -149,7 +149,7 @@ test('red Q field is removed immediately when its owner dies', () => {
 test('sin directional Q damages a target inside the aimed sector', () => {
   const room = new MatchRoom({ id: 'blue-q-inside-sector' });
   const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
-  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 3.5 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 2 });
   room.start(); blue.shield = 0; target.shield = 0;
   room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   step(room, 100, 110);
