@@ -7,12 +7,12 @@ This document describes the authoritative simulation implementation on
 
 - Basic attack launches a narrow, accelerating projectile.
 - Launch speed: 5 units/s; acceleration: 18 units/s²; speed cap: 14 units/s.
-- Projectile width: 0.72; maximum travel: 10 units.
+- Projectile width: 1.0; maximum travel: 10 units.
 - Raw hit damage grows with travelled distance: `min(26, 5 + 2.15 * distance)`.
 - Basic attack cooldown: 0.9 s.
 - Q places a stationary field at the aimed point, clamped to arena bounds and at most
   10 units from the fighter. It warns for 0.8 s, remains active for 3 s, grows from
-  radius 0.9 to at most 3.0, and deals 7 raw damage every 0.5 s to fighters inside.
+  radius 0.9 to 3.0, and deals 7 raw damage every 0.5 s to fighters inside.
 - E grants 1.6 s of 1.5x movement speed, then a 1.4 s overheat at 0.6x movement
   speed. Basic attacks are locked for the full 3 s.
 
