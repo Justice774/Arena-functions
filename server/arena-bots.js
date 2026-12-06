@@ -8,13 +8,11 @@ const cellOf = v => clamp(Math.floor(v + 24), 0, NAV - 1);
 const mid = i => i - 24 + 0.5;
 
 function createBotContext(arena) {
-  const floor = new Float32Array(NAV * NAV);
   const navHeights = new Float32Array(NAV * NAV);
   for (let j = 0; j < NAV; j++) {
     for (let i = 0; i < NAV; i++) {
       const index = j * NAV + i;
       const ground = arena.geometry.groundAt(mid(i), mid(j), 0.55, 99);
-      floor[index] = ground;
       let height = ground;
       // Arena geometry is static during a match. Resolve wall obstruction once
       // here instead of scanning every wall for every cell on every A* search.
@@ -32,7 +30,7 @@ function createBotContext(arena) {
     }
   }
   return {
-    arena, floor, navHeights,
+    arena, navHeights,
     heights: new Float32Array(NAV * NAV),
     from: new Int32Array(NAV * NAV),
     queue: new Int32Array(NAV * NAV)
