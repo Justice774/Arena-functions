@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { createFighterState } = require('../server/arena-lifecycle');
+const { createFighterState, applyDamage } = require('../server/arena-lifecycle');
 const {
   createMatchState, simulateMatchTick, serializeMatchState
 } = require('../server/arena-match');
@@ -46,4 +46,42 @@ state.finished = true;
 const tick = state.tick;
 simulateMatchTick(state, new Map(), 1 / 60, 4);
 assert.equal(state.tick, tick, 'finished match no longer advances');
-console.log('PASS: server match tick composition, bots, snapshots and respawn');
+
+const scoringWinner = createFighterState({ id: 'scoring-winner', team: 1, descriptor });
+const scoringLoser = createFighterState({ id: 'scoring-loser', team: 2, descriptor });
+scoringLoser.shield = 0;
+scoringLoser.hp = 1;
+const scoring = createMatchState({ fighters: [scoringWinner, scoringLoser], goal: 1 });
+applyDamage(scoringLoser, 10, scoringWinner);
+simulateMatchTick(scoring, new Map(), 1 / 60, 1);
+assert.equal(scoring.finished, true, 'frag goal ends the server match');
+assert.equal(scoring.winnerId, 'scoring-winner');
+
+const coopWinner = createFighterState({ id: 'coop-winner', team: 1, descriptor });
+coopWinner.kills = 2;
+const coopLoser = createFighterState({ id: 'coop-loser', team: 2, descriptor });
+const coopMatch = createMatchState({ fighters: [coopWinner, coopLoser], coop: true, goal: 1 });
+simulateMatchTick(coopMatch, new Map(), 1 / 60, 1);
+assert.equal(coopMatch.finished, true);
+assert.equal(coopMatch.winnerTeam, 1, 'co-op frag goal counts team kills');
+
+const timeA = createFighterState({ id: 'time-a', team: 1, descriptor });
+const timeB = createFighterState({ id: 'time-b', team: 2, descriptor });
+timeA.kills = timeB.kills = 3;
+timeA.deaths = timeB.deaths = 1;
+const timed = createMatchState({ fighters: [timeA, timeB], mode: 'time', timeLimit: 1 });
+timed.elapsed = 1 - 1 / 60;
+simulateMatchTick(timed, new Map(), 1 / 60, 1);
+assert.equal(timed.finished, true, 'time limit ends the server match');
+assert.equal(timed.draw, true, 'equal kills and deaths produce a draw');
+
+const coopTimeA = createFighterState({ id: 'coop-time-a', team: 1, descriptor });
+const coopTimeB = createFighterState({ id: 'coop-time-b', team: 2, descriptor });
+coopTimeA.kills = 4;
+coopTimeB.kills = 2;
+const coopTimed = createMatchState({ fighters: [coopTimeA, coopTimeB], coop: true, mode: 'time', timeLimit: 1 });
+coopTimed.elapsed = 1 - 1 / 60;
+simulateMatchTick(coopTimed, new Map(), 1 / 60, 1);
+assert.equal(coopTimed.winnerTeam, 1, 'co-op timed match compares team totals');
+
+console.log('PASS: server match ticks, bots, snapshots, respawn and match outcomes');
