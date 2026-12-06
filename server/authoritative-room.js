@@ -135,7 +135,7 @@ class AuthoritativeRoom {
       tick: this.tick,
       serverTime: finite(nowMs, 0),
       players: [...this.players.values()].map(player => ({
-        id: player.id, metadata: { ...player.metadata }
+        id: player.id, lastInputSeq: player.lastSeq, metadata: { ...player.metadata }
       })),
       state: this.serializeState(this.state, this.players, this.tick)
     };
