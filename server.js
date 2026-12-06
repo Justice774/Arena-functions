@@ -24,17 +24,35 @@ const { tickActiveRooms } = require('./server/room-scheduler');
 let simulationTimer = null;
 const simulationPerf = {
   windowStartedAt: performance.now(), frames: 0, maxFrameMs: 0,
-  maxRoomAdvanceMs: 0, droppedSimulationMs: 0, maxActiveRooms: 0
+  maxFrameGapMs: 0, lastFrameAt: null,
+  maxRoomAdvanceMs: 0, maxBroadcastMs: 0,
+  snapshotSerializationMs: 0, snapshotSendMs: 0,
+  snapshotsSent: 0, snapshotsSkippedBuffered: 0,
+  snapshotSerializationCount: 0, snapshotSerializedBytes: 0,
+  droppedSimulationMs: 0, maxActiveRooms: 0
 };
 
 function runSimulationFrame() {
   const frameStartedAt = performance.now();
+  const measure = process.env.ARENA_PERF_LOG === '1';
+  const frameGapMs = simulationPerf.lastFrameAt === null ? 0 : frameStartedAt - simulationPerf.lastFrameAt;
+  simulationPerf.lastFrameAt = frameStartedAt;
   const metrics = tickActiveRooms(rooms, frameStartedAt, (room, state) => {
-    broadcastSnapshot(room, state);
+    const broadcast = broadcastSnapshot(room, state, { measure });
+    if (measure) {
+      simulationPerf.maxBroadcastMs = Math.max(simulationPerf.maxBroadcastMs, broadcast.durationMs);
+      simulationPerf.snapshotSerializationMs += broadcast.serializationMs;
+      simulationPerf.snapshotSendMs += broadcast.sendMs;
+      simulationPerf.snapshotsSent += broadcast.sent;
+      simulationPerf.snapshotsSkippedBuffered += broadcast.skippedBuffered;
+      simulationPerf.snapshotSerializationCount += broadcast.serializationCount;
+      simulationPerf.snapshotSerializedBytes += broadcast.serializedBytes;
+    }
   });
   if (process.env.ARENA_PERF_LOG === '1') {
     simulationPerf.frames++;
     simulationPerf.maxFrameMs = Math.max(simulationPerf.maxFrameMs, performance.now() - frameStartedAt);
+    simulationPerf.maxFrameGapMs = Math.max(simulationPerf.maxFrameGapMs, frameGapMs);
     simulationPerf.maxRoomAdvanceMs = Math.max(simulationPerf.maxRoomAdvanceMs, metrics.maxRoomAdvanceMs);
     simulationPerf.droppedSimulationMs += metrics.totalDroppedMs;
     simulationPerf.maxActiveRooms = Math.max(simulationPerf.maxActiveRooms, metrics.activeRooms);
@@ -44,12 +62,24 @@ function runSimulationFrame() {
         windowMs: Math.round(performance.now() - simulationPerf.windowStartedAt),
         droppedSimulationMs: Number(simulationPerf.droppedSimulationMs.toFixed(2)),
         maxFrameMs: Number(simulationPerf.maxFrameMs.toFixed(3)),
-        maxRoomAdvanceMs: Number(simulationPerf.maxRoomAdvanceMs.toFixed(3))
+        maxRoomAdvanceMs: Number(simulationPerf.maxRoomAdvanceMs.toFixed(3)),
+        maxFrameGapMs: Number(simulationPerf.maxFrameGapMs.toFixed(3)),
+        maxBroadcastMs: Number(simulationPerf.maxBroadcastMs.toFixed(3)),
+        snapshotSerializationMs: Number(simulationPerf.snapshotSerializationMs.toFixed(3)),
+        snapshotSendMs: Number(simulationPerf.snapshotSendMs.toFixed(3))
       }));
       simulationPerf.windowStartedAt = performance.now();
       simulationPerf.frames = 0;
       simulationPerf.maxFrameMs = 0;
+      simulationPerf.maxFrameGapMs = 0;
       simulationPerf.maxRoomAdvanceMs = 0;
+      simulationPerf.maxBroadcastMs = 0;
+      simulationPerf.snapshotSerializationMs = 0;
+      simulationPerf.snapshotSendMs = 0;
+      simulationPerf.snapshotsSent = 0;
+      simulationPerf.snapshotsSkippedBuffered = 0;
+      simulationPerf.snapshotSerializationCount = 0;
+      simulationPerf.snapshotSerializedBytes = 0;
       simulationPerf.droppedSimulationMs = 0;
       simulationPerf.maxActiveRooms = 0;
     }
