@@ -110,3 +110,5 @@ This is an actual localhost WebSocket integration/load regression, unlike the in
 ## Bounded client combat-event replay
 
 The browser now processes at most 24 pending server combat events per render frame through `public/arena-network.js`. Combat events are presentation replays; canonical health, damage, movement, and match outcomes remain server-owned. A client that receives a large retained event window after a stall spreads visual replay work over multiple frames rather than executing the entire backlog in one frame. Events are not discarded by this batching helper: the client's acknowledged sequence advances only as each event is actually replayed. The helper is covered by `scripts/test-arena-network.js`, including a 1,000-event backlog and invalid sequence entries.
+
+The broadcaster also canonicalizes acknowledgement groups before the oldest retained event: clients with different ack numbers that still need the entire retained event window share the same serialized payload. Event-free snapshots are shared regardless of acknowledgement value. This avoids redundant JSON work when clients have not yet acknowledged any event in the current retention window.
