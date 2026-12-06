@@ -98,6 +98,9 @@ async function connect(port) {
     const latencyPong = waitFor(host, m => m.type === 'latency_pong' && m.id === 12345);
     send(host, { type: 'latency_ping', id: 12345 });
     assert.equal((await latencyPong).id, 12345, 'server responds to per-client RTT probes');
+    const rateLimitedPing = waitFor(host, m => m.type === 'latency_pong' && m.id === 12346, 150).then(() => false, () => true);
+    send(host, { type: 'latency_ping', id: 12346 });
+    assert.equal(await rateLimitedPing, true, 'server rate-limits excessive RTT probes');
     const ignoredPing = waitFor(host, m => m.type === 'latency_pong' && m.id === -1, 150).then(() => false, () => true);
     send(host, { type: 'latency_ping', id: -1 });
     assert.equal(await ignoredPing, true, 'server ignores invalid latency probe identifiers');
