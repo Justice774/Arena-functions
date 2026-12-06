@@ -9,6 +9,7 @@ function selectPendingEvents(events, lastSeq, limit = MAX_SERVER_EVENTS_PER_FRAM
   if (!Array.isArray(events)) return [];
   const after = Number.isSafeInteger(lastSeq) ? lastSeq : 0;
   const max = Number.isSafeInteger(limit) ? Math.max(0, Math.min(256, limit)) : MAX_SERVER_EVENTS_PER_FRAME;
+  if (max === 0) return [];
   const pending = [];
   for (const event of events) {
     if (!event || !Number.isSafeInteger(event.seq) || event.seq <= after) continue;
