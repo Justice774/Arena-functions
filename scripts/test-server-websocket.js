@@ -13,11 +13,13 @@ catch {
 const path = require('node:path');
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+let waitForSequence = 0;
 function waitFor(ws, predicate, timeoutMs = 4000) {
+  const sequence = ++waitForSequence;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error('timed out waiting for WebSocket message'));
+      reject(new Error('timed out waiting for WebSocket message #' + sequence));
     }, timeoutMs);
     const onMessage = raw => {
       let msg;
