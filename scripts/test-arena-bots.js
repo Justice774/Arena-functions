@@ -28,6 +28,7 @@ const emptyBot = createFighterState({ id: 'empty-bot', kind: 'exp', team: 2, bot
 const idle = thinkBot(emptyBot, [emptyBot], context, 1, 1 / 60, () => 0.5);
 assert.equal(idle.fire, false);
 assert.equal(idle.mx, 0);
+assert.ok(emptyBot.ai.targetScan > 0, 'empty bot caches the absence of an enemy instead of rescanning every frame');
 
 const obstacleArena = createArena({
   blocks: [{ x0: -8, x1: -6, z0: -5, z1: -4, h: 3 }],
