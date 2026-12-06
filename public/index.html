@@ -568,9 +568,11 @@ function skillQ(f,aim){
   const k=f.kind;
   if(k==='root2') pythagoras(f,aim);
   if(k==='sin') for(let i=0;i<3;i++){
-    const m=new THREE.Mesh(new THREE.TorusGeometry(1,.14,8,64),new THREE.MeshBasicMaterial({color:f.d.color,transparent:true}));
-    m.rotation.x=Math.PI/2;m.position.set(f.x,f.y+.4,f.z);m.visible=false;scene.add(m);
-    effects.push({type:'ring',m,t:-i*.3,owner:f,hit:new Set(),a:f.face,arc:GAMEPLAY.SIN_ARC});
+    const arc=GAMEPLAY.SIN_ARC;
+    const geometry=new THREE.RingGeometry(1,1.14,32,1,f.face-Math.PI/2-arc,arc*2);
+    const m=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:f.d.color,transparent:true,side:THREE.DoubleSide}));
+    m.rotation.x=-Math.PI/2;m.position.set(f.x,f.y+.4,f.z);m.visible=false;scene.add(m);
+    effects.push({type:'ring',m,t:-i*.3,owner:f,hit:new Set(),a:f.face,arc});
   }
   if(k==='exp') growField(f,aim);
   if(k==='sq'){
