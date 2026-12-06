@@ -29,9 +29,9 @@ test('dynamic walls block movement inside their finite horizontal and vertical b
   assert.equal(blocked(0.1, 0, 3, 0.55, [], [wall]), false);
 });
 
-test('projectile solid checks ignore own walls but stop at hostile walls', () => {
+test('projectile solid checks stop at own and hostile walls equally', () => {
   const own = { x: 0, z: 0, nx: 1, nz: 0, half: 3, h: 2.6, owner: 'a' };
   const hostile = { ...own, owner: 'b' };
-  assert.equal(solidAt(0.1, 1, 0, own.owner, [], [own]), false);
+  assert.equal(solidAt(0.1, 1, 0, own.owner, [], [own]), true);
   assert.equal(solidAt(0.1, 1, 0, own.owner, [], [hostile]), true);
 });
