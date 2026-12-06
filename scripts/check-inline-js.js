@@ -38,7 +38,7 @@ const damageSandbox = {
   solidBlocksSegment: geometry.solidBlocksSegment,
   wallBlocksSegment: geometry.wallBlocksSegment,
   foe: () => true,
-  net: null, CALM: 5, diff: 1, mode: 'time', coop: false, GOAL: 7,
+  net: null, player: null, CALM: 5, diff: 1, mode: 'time', coop: false, GOAL: 7,
   floatText: () => {}, rnd: () => 0, netLog: () => {}, burst: () => {},
   feed: () => {}, teamKills: () => 0, finish: () => {}, fighters: []
 };
