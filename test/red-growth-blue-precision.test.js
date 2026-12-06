@@ -129,6 +129,7 @@ test('red Q is blocked by a hostile wall between the field and its target', () =
   room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: red.y });
   room.submitInput(red.id, input(1, { aimX: 3, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   room.step(STEP_SECONDS, 110);
+  assert.ok(room.fields[0].x < 0, 'Q placement must stop on the caster side of the wall');
   step(room, 70, 120);
   assert.equal(target.hp, target.maxHp);
 });
@@ -197,4 +198,17 @@ test('sin directional Q arcs are occluded by solid arena platforms', () => {
   step(room, 100, 110);
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'ring_hit' && event.targetId === target.id), false);
+});
+
+test('red sprout projectile is stopped by an enemy wall', () => {
+  const room = new MatchRoom({ id: 'red-sprout-wall' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -6, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: -3, z: 0 });
+  room.start(); red.shield = 0; target.shield = 0;
+  room.addBarrier({ ownerId: target.id, x: -4.5, z: 0, nx: 1, nz: 0, half: 3, baseY: red.y });
+  room.submitInput(red.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  step(room, 50, 120);
+  assert.equal(target.hp, target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'barrier_add'));
 });
