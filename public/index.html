@@ -243,6 +243,16 @@ function sees(a,b){
     if(solidAt(a.x+(b.x-a.x)*t,a.y+1+(b.y-a.y)*t,a.z+(b.z-a.z)*t,a)) return false;}
   return true;
 }
+function wallBlocksSegment(a,b){
+  for(let i=1;i<20;i++){
+    const t=i/20,x=a.x+(b.x-a.x)*t,y=a.y+1+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t;
+    for(const w of walls){
+      const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6),dx=x-w.x,dz=z-w.z;
+      if(y>=baseY&&y<w.h&&Math.abs(dx*w.nx+dz*w.nz)<.35&&Math.abs(-dx*w.nz+dz*w.nx)<w.half) return true;
+    }
+  }
+  return false;
+}
 
 function makeBody(kind){
   const d=KINDS[kind],g=new THREE.Group(),body=new THREE.Group();
@@ -294,7 +304,7 @@ function hurt(t,amount,from,note){
   if(!t.alive||t.shield>0||(net&&net.role==='client')) return false;
   if(from&&!foe(from,t)) return false;
   // Central damage gate: no class or effect may deal damage through any 1/x wall.
-  if(from&&!sees(from,t)) return false;
+  if(from&&wallBlocksSegment(from,t)) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
   if(t.absorb>0){ // |−n| = n
     t.hp=Math.min(t.d.hp,t.hp+amount*.5);floatText(t.x,t.y+2.2,t.z,'+'+Math.round(amount*.5),'#5ee68a');return false;}
