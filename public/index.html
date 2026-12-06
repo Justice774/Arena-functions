@@ -137,7 +137,7 @@ const KINDS={
  exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:0.93,range:7,max:9,rate:.9,delay:0,fly:14,
    desc:'Росток ускоряется в полёте и становится опаснее с расстоянием. Q — растущее поле, E — разгон с перегревом.',
    q:['Зона роста',9],e:['Всплеск',11],
-   qd:'сажает поле, которое растёт и наносит периодический урон',ed:'1,6 с ускорения, затем 3 с перегрева — нельзя атаковать',
+   qd:'сажает поле, которое растёт и наносит периодический урон',ed:'1,6 с ускорения; атака заблокирована на 3 с, затем замедление',
    f:x=>Math.exp(x),dom:[-3,3,-1,12]},
  abs:{name:'y = |x|',color:'#5ee68a',hp:115,m:0.61,range:8,max:12,rate:.75,delay:0,fly:24,
    desc:'Два копья разом под малым углом, буквой V, только вперёд. От стен отражаются.',
@@ -926,7 +926,8 @@ function updateFighter(f,dt){
     if(k>=1){f.leap=null;f.vy=0;splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');}
   }else{
     const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
-    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*(f.surge>0?1.8:1)*(f.guard>0?.7:1)*(f.held>0?.15:1);
+    const redSpeed=f.surge>0?1.5:f.overheat>1.4?1:f.overheat>0?.6:1;
+    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*(f.kind==='exp'?redSpeed:1)*(f.guard>0?.7:1)*(f.held>0?.15:1);
     if(f.dash){
       const D=f.dash;D.t+=dt;const a=D.t<D.dur/2?D.a:D.b;
       mx=Math.sin(a);mz=Math.cos(a);sp=D.speed;
