@@ -863,6 +863,13 @@ test('red heat shots are slower and narrower, and build a short target-specific 
   assert.equal(attacker.heatTargetId, target.id);
   assert.equal(attacker.heatStacks, 1);
   assert.ok(target.hp < target.maxHp);
+  const firstHitHp = target.hp;
+  room.executeAction(attacker, { type: 'attack' });
+  for (let i = 0; i < 20; i++) room.step(STEP_SECONDS, 100);
+  assert.equal(attacker.heatStacks, 2);
+  assert.ok(firstHitHp - target.hp > target.maxHp - firstHitHp,
+    'the second consecutive hit on the same target should deal more damage');
+
 });
 
 test('red Q creates a delayed, avoidable ignition zone at the aimed point', () => {
@@ -906,4 +913,22 @@ test('red ignition damage is blocked by a hostile 1/x wall', () => {
     origin: { x: -1, y: target.y + 1, z: 0 }
   }), false);
   assert.equal(target.hp, target.maxHp);
+});
+
+
+test('sin Q ring uses a narrow radial hit band that a small positional error avoids', () => {
+  const room = new MatchRoom({ id: 'sin-ring-narrow-band' });
+  const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'root2', x: 1.5, z: 0 });
+  room.start();
+  attacker.shield = 0;
+  target.shield = 0;
+  target.y = attacker.y;
+  room.rings.push({ id: 1, owner: attacker.id, x: 0, y: attacker.y + 0.4, z: 0,
+    t: 2 / 9 - STEP_SECONDS, hit: [] });
+  room.updateRings(STEP_SECONDS);
+  assert.equal(target.hp, target.maxHp, 'being half a unit inside/outside the ring edge should miss');
+  room.rings[0].t = 1.5 / 9 - STEP_SECONDS;
+  room.updateRings(STEP_SECONDS);
+  assert.ok(target.hp < target.maxHp, 'standing on the ring edge should be hit');
 });
