@@ -1631,7 +1631,7 @@ function sendInput(input=null){
     if(inp.aiming&&player.alive) player.face=Math.atan2(inp.aim.x-player.x,inp.aim.z-player.z);
     net.seq++;
     net.room.sendInput({
-      seq:net.seq,mx:round(inp.mx),mz:round(inp.mz),aiming:!!inp.aiming,
+      seq:net.seq,eventAck:net.eventSeq,mx:round(inp.mx),mz:round(inp.mz),aiming:!!inp.aiming,
       fire:!!inp.fire,aim:{x:round(inp.aim.x),y:round(inp.aim.y||0),z:round(inp.aim.z)},
       q:net.count.q,e:net.count.e,jump:net.count.j
     }).then(sent=>{if(sent&&inp.jump) net.pendingJump=false;}).catch(()=>{});
