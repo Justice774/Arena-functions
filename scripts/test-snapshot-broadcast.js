@@ -72,7 +72,6 @@ assert.deepEqual(recovered.snapshot.state.fighters[0], { id: 'fighter-1', x: 9, 
 assert.deepEqual(recovered.snapshot.state.events.map(e => e.seq), [5, 6],
   'recovery includes the still-unacknowledged event window');
 
-console.log('PASS: slow snapshot consumer is skipped under backpressure and fully resynchronizes from the newest authoritative snapshot');
 
 
 // With no combat events, acknowledgement values are irrelevant and all clients
@@ -82,3 +81,5 @@ const emptySnapshot = { ...first, state: { ...first.state, events: [] } };
 broadcastSnapshot({ clients: new Set([emptyA, emptyB]) }, emptySnapshot);
 assert.equal(emptyA.sent[0], emptyB.sent[0],
   'clients with different acknowledgements share an event-free snapshot');
+
+console.log('PASS: slow snapshot recovery and shared serialization across equivalent event windows');
