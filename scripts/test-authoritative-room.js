@@ -87,10 +87,11 @@ for (let seq = 160; seq <= 189; seq++) {
 assert.equal(rateLimited.players.get('p').lastSeq, 189);
 rateLimited.stop();
 
+const freshnessInputs = [];
 const freshness = new AuthoritativeRoom({
   roomId: 'arena-freshness',
   initialState: {},
-  simulateTick() {}
+  simulateTick(state, inputs) { freshnessInputs.push(inputs.get('p').q); }
 });
 assert.equal(freshness.addPlayer('p'), true);
 assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 0 }, 751), false,
@@ -104,8 +105,17 @@ assert.equal(freshness.submitInput('p', { seq: 1, mx: 1, serverTime: 250 }, 1000
 assert.equal(freshness.submitInput('p', { seq: 2, q: 1, serverTime: 250 }, 1001), false,
   'an expired ability edge is rejected instead of firing after a network stall');
 assert.equal(freshness.players.get('p').lastSeq, 1);
-assert.equal(freshness.submitInput('p', { seq: 2, mx: 0.5, serverTime: 900 }, 1001), true,
+assert.equal(freshness.submitInput('p', { seq: 2, mx: 0.5, q: 1, serverTime: 900 }, 1001), true,
   'input resumes after the client receives a fresh server snapshot');
+freshness.advance(1001);
+assert.equal(freshness.advance(1018).steps, 1);
+assert.equal(freshnessInputs.at(-1), false,
+  'a Q press from a stale packet is discarded and cannot replay on reconnect');
+assert.equal(freshness.submitInput('p', { seq: 3, q: 2, serverTime: 1018 }, 1018), true,
+  'a new ability press after reconnect is still accepted');
+freshness.advance(1035);
+assert.equal(freshnessInputs.at(-1), true,
+  'a new post-reconnect Q press fires normally');
 freshness.stop();
 
 const staleEdgeResults = [];
