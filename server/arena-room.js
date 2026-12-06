@@ -42,6 +42,12 @@ class ArenaRoom {
     return true;
   }
 
+  transferOwnership(disconnectedId, nextOwnerId) {
+    if (this.ownerId !== disconnectedId || !this.players.has(nextOwnerId)) return false;
+    this.ownerId = nextOwnerId;
+    return true;
+  }
+
   removePlayer(id) {
     if (!this.players.has(id)) return false;
     this.players.delete(id);
