@@ -26,6 +26,10 @@ function createMatchState(options = {}) {
     elapsed: 0,
     tick: 0,
     mode: options.mode === 'time' ? 'time' : 'frags',
+    coop: options.coop === true,
+    winnerId: null,
+    winnerTeam: null,
+    draw: false,
     timeLimit: Number.isFinite(options.timeLimit) ? Math.max(0, options.timeLimit) : 300,
     goal: Number.isFinite(options.goal) ? Math.max(1, Math.floor(options.goal)) : 7,
     difficulty,
@@ -113,7 +117,51 @@ function simulateMatchTick(state, inputs, dt, tick) {
   }
 
   stepCombatEffects(state, dt);
+  updateMatchOutcome(state);
   return state;
+}
+
+
+function updateMatchOutcome(state) {
+  if (state.finished) return;
+  const fighters = state.fighters.filter(f => f && !f.gone);
+  if (state.coop) {
+    const teamKills = team => fighters.reduce((total, fighter) =>
+      total + (fighter.team === team ? fighter.kills : 0), 0);
+    if (state.mode === 'frags') {
+      const first = teamKills(1), second = teamKills(2);
+      if (first >= state.goal * 2 || second >= state.goal * 2) {
+        state.finished = true;
+        state.winnerTeam = first === second ? null : first > second ? 1 : 2;
+        state.draw = state.winnerTeam === null;
+      }
+    } else if (state.elapsed >= state.timeLimit) {
+      const first = teamKills(1), second = teamKills(2);
+      state.finished = true;
+      state.winnerTeam = first === second ? null : first > second ? 1 : 2;
+      state.draw = state.winnerTeam === null;
+    }
+    return;
+  }
+
+  if (state.mode === 'frags') {
+    const leaders = fighters.filter(f => f.kills >= state.goal)
+      .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    if (leaders.length) {
+      state.finished = true;
+      state.winnerId = leaders[0].id;
+    }
+  } else if (state.elapsed >= state.timeLimit) {
+    const ranking = fighters.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    state.finished = true;
+    if (ranking.length > 1 && ranking[0].kills === ranking[1].kills &&
+        ranking[0].deaths === ranking[1].deaths) {
+      state.draw = true;
+    } else {
+      state.winnerId = ranking[0] ? ranking[0].id : null;
+      state.draw = !ranking.length;
+    }
+  }
 }
 
 function serializeMatchState(state) {
@@ -122,6 +170,9 @@ function serializeMatchState(state) {
     elapsed: state.elapsed,
     mode: state.mode,
     finished: state.finished,
+    winnerId: state.winnerId,
+    winnerTeam: state.winnerTeam,
+    draw: state.draw,
     fighters: state.fighters.map(f => ({
       id: f.id, kind: f.kind, team: f.team, bot: f.bot,
       x: f.x, y: f.y, z: f.z, vx: f.vx, vy: f.vy, vz: f.vz,
