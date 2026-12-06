@@ -82,6 +82,7 @@ function reachableBeforeWall(fighter, aim, maxDistance, state) {
 function startAbility(fighter, key, aim, state) {
   if (!fighter || !state || !fighter.alive || fighter.leap || fighter.dash ||
       (key !== 'q' && key !== 'e')) return false;
+  if (fighter.kind !== 'exp' && fighter.kind !== 'sin') return false;
   const cooldownKey = key === 'q' ? 'cdq' : 'cde';
   if (fighter[cooldownKey] > 0) return false;
   const abilityCooldown = fighter.d && fighter.d[key] && fighter.d[key][1];
