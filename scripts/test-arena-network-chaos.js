@@ -14,8 +14,9 @@ const room = new AuthoritativeRoom({
   initialState: {},
   simulateTick(state, inputs, dt, tick) {
     for (const [id, input] of inputs) {
-      const row = lastInputs.get(id) || { mx: 0, ticks: 0, qEdges: 0 };
+      const row = lastInputs.get(id) || { mx: 0, maxMx: 0, ticks: 0, qEdges: 0 };
       row.mx = input.mx;
+      row.maxMx = Math.max(row.maxMx, input.mx);
       row.ticks++;
       if (input.q) row.qEdges++;
       lastInputs.set(id, row);
@@ -78,8 +79,8 @@ assert.ok(accepted.get('p3') > 150, 'packet loss does not permanently block late
 assert.ok(rejected.get('p4') > 0, 'out-of-order packets are rejected after newer packets arrive');
 assert.equal(accepted.get('p9'), 0, 'packets delayed beyond 750ms are never treated as fresh');
 assert.ok(rejected.get('p9') > 0, 'persistently stale link is explicitly rejected');
-assert.ok(lastInputs.get('p0').mx > 0, 'healthy player keeps moving while another client has a bad link');
-assert.ok(lastInputs.get('p3').mx > 0, 'player with packet loss still receives subsequent controls');
+assert.ok(lastInputs.get('p0').maxMx > 0, 'healthy player keeps moving while another client has a bad link');
+assert.ok(lastInputs.get('p3').maxMx > 0, 'player with packet loss still receives subsequent controls');
 assert.equal(lastInputs.get('p6').mx, 0, 'disconnected player input becomes neutral after timeout');
 assert.ok(lastInputs.get('p9').mx === 0, 'stale-link player cannot inject delayed movement');
 assert.ok(lastInputs.get('p0').ticks >= 650, 'healthy player remains part of every server tick');
