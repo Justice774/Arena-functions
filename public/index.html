@@ -481,7 +481,7 @@ function whip(f){
   const crest=GAMEPLAY.isSinCrest(time),points=[];
   const nx=Math.sin(f.face),nz=Math.cos(f.face);
   let previous={x:f.x,y:f.y+1,z:f.z};
-  for(let d=.6;d<=8;d+=.2){
+  for(let d=.6;d<=GAMEPLAY.SIN_WHIP_LENGTH;d+=.2){
     const off=Math.sin(d*1.8)*.9*Math.min(1,d/2);
     const point={x:f.x+nx*d+nz*off,y:f.y+1,z:f.z+nz*d-nx*off};
     if(solidAt(point.x,point.y,point.z,f)||wallBlocksSegment(previous,point)) break;
@@ -929,8 +929,8 @@ function updateFighter(f,dt){
     if(k>=1){f.leap=null;f.vy=0;splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');}
   }else{
     const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
-    const redSpeed=f.surge>0?1.5:f.overheat>1.4?1:f.overheat>0?.6:1;
-    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*(f.kind==='exp'?redSpeed:1)*(f.guard>0?.7:1)*(f.held>0?.15:1);
+    const redSpeed=f.kind==='exp'?GAMEPLAY.redMoveMultiplier(f.surge,f.overheat):1;
+    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*redSpeed*(f.guard>0?.7:1)*(f.held>0?.15:1);
     if(f.dash){
       const D=f.dash;D.t+=dt;const a=D.t<D.dur/2?D.a:D.b;
       mx=Math.sin(a);mz=Math.cos(a);sp=D.speed;
