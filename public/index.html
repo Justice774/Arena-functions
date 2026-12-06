@@ -744,11 +744,15 @@ function botThink(f,dt){
   if(!vis||(dist>want+1&&!clearWay(f,target))){
     if(ai.nav<=0||!ai.path){ai.path=findPath(f,target);ai.nav=.35;}
     const P=ai.path;
-    while(P.length>1&&Math.hypot(P[0].x-f.x,P[0].z-f.z)<.45&&P[0].h<=f.y+.35) P.shift();
+    while(P.length&&Math.hypot(P[0].x-f.x,P[0].z-f.z)<.45&&P[0].h<=f.y+.35) P.shift();
     if(P.length){
       const w=P[0],wx=w.x-f.x,wz=w.z-f.z,l=Math.hypot(wx,wz)||1;
       mx=wx/l;mz=wz/l;
       if(w.h>f.y+.35) f.jumpWish=true;
+    }else{
+      // The route's final reachable waypoint has been reached. Do not fall
+      // back to a straight-line chase through the obstacle that blocked it.
+      mx=0;mz=0;
     }
   }else{
     ai.path=null;
