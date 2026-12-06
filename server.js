@@ -196,7 +196,7 @@ wss.on('connection', ws => {
           return send(ws, { type:'error', message:'Сеанс возврата недействителен или истёк' });
         }
         const reservation = room.resumeTokens.get(msg.resumeToken);
-        if (!reservation || reservation.expiresAt < Date.now()) {
+        if (!reservation || reservation.expiresAt <= Date.now()) {
           return send(ws, { type:'error', message:'Время возврата в комнату истекло' });
         }
         clearTimeout(reservation.timer);
