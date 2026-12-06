@@ -223,10 +223,13 @@ class MatchRoom {
   reachablePoint(fighter, maxDistance) {
     const dx = fighter.input.aimX - fighter.x, dz = fighter.input.aimZ - fighter.z;
     const length = Math.hypot(dx, dz) || 1;
+    const start = { x: fighter.x, y: fighter.y + 0.55, z: fighter.z };
     for (let distance = Math.min(length, maxDistance); distance > 0; distance -= 0.4) {
       const x = Math.max(-ARENA_HALF_SIZE + 1, Math.min(ARENA_HALF_SIZE - 1, fighter.x + dx / length * distance));
       const z = Math.max(-ARENA_HALF_SIZE + 1, Math.min(ARENA_HALF_SIZE - 1, fighter.z + dz / length * distance));
       const y = groundAt(x, z, 0.55, 20, this.blocks);
+      const end = { x, y: y + 0.55, z };
+      if (segmentBlockedByAnyBarrier(start, end, this.walls, fighter.id)) break;
       if (!blocked(x, z, y, 0.55, this.blocks, this.walls) && y <= fighter.y + 3.3) return { x, y, z };
     }
     return null;
