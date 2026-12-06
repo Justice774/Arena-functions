@@ -150,9 +150,12 @@ test('sin directional Q damages a target inside the aimed sector', () => {
   const room = new MatchRoom({ id: 'blue-q-inside-sector' });
   const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 0, z: 0 });
   const target = room.addPlayer({ id: 'target', kind: 'root2', x: 0, z: 2 });
-  room.start(); blue.shield = 0; target.shield = 0;
+  room.start(); blue.shield = 0; target.shield = 0; target.y = blue.y;
   room.submitInput(blue.id, input(1, { aimX: 0, aimZ: 10, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
-  step(room, 100, 110);
+  room.step(STEP_SECONDS, 110);
+  assert.equal(room.rings.length, 3, 'Q should create three directional arc bands');
+  room.rings[0].t = 0.15;
+  room.step(STEP_SECONDS, 120);
   assert.ok(target.hp < target.maxHp);
   assert.ok(room.events.some(event => event.type === 'ring_hit' && event.targetId === target.id));
 });
