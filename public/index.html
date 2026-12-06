@@ -206,6 +206,8 @@ for(const s of [-1,1]){
 }
 // стены по краям
 for(const s of [-1,1]){block(0,(ARENA+.5)*s,ARENA*2+2,1,1.8,0x2a3260);block((ARENA+.5)*s,0,1,ARENA*2,1.8,0x2a3260);}
+// Static aim raycast targets: the arena cover does not change during a match.
+const aimMeshes=blocks.slice(0,-4).map(b=>b.mesh);
 
 // 3D-графики вокруг арены (декорация)
 function curve(fn,color,pos,rotY){
@@ -902,7 +904,7 @@ function updateAim(){
   if(touch.on){if(aimPad.active) aimPoint.copy(padTarget());return;}
   ray.setFromCamera(mouse,camera);
   // высота берётся у поверхности под курсором: крыша блока или пол
-  const hit=ray.intersectObjects(blocks.slice(0,-4).map(b=>b.mesh),false)[0];
+  const hit=ray.intersectObjects(aimMeshes,false)[0];
   const h=hit?hit.object.position.y*2:0;
   if(POINT_AIM.includes(player.kind)){
     if(hit){aimPoint.copy(hit.point);return;}
