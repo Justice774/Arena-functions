@@ -292,7 +292,7 @@ const serverSandbox={
   setTimeout:(fn,delay)=>{const id=++timerId;pendingTimers.set(id,{fn,delay});return id;},
   clearTimeout:id=>pendingTimers.delete(id)
 };
-vm.runInNewContext(serverScript.slice(broadcastStart,broadcastEnd)+'\\nglobalThis.__scheduler={schedulePeerBroadcast,cancelPeerBroadcast};',serverSandbox,{filename:'server.js:room-broadcast'});
+vm.runInNewContext(serverScript.slice(broadcastStart,broadcastEnd)+'\nglobalThis.__scheduler={schedulePeerBroadcast,cancelPeerBroadcast};',serverSandbox,{filename:'server.js:room-broadcast'});
 serverSandbox.__scheduler.schedulePeerBroadcast(room);
 room.revision=1;
 serverSandbox.__scheduler.schedulePeerBroadcast(room);
