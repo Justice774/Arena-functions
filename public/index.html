@@ -1420,7 +1420,7 @@ function hostStart(){
   hostSend(true);
 }
 function netLog(...ev){
-  if(!net||net.role!=='host') return;
+  if(!net||net.serverMode||net.role!=='host') return;
   net.log.push([++net.seq,performance.now(),ev]);
 }
 function netAction(type,f,aim){
