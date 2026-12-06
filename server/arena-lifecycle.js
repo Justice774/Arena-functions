@@ -116,7 +116,7 @@ function stepLifecycle(fighter, dt, options = {}) {
   }
   if (!fighter.alive) {
     fighter.dead = Math.max(0, finite(fighter.dead) - dt);
-    if (fighter.dead <= 0 && options.arena) {
+    if (fighter.dead <= 1e-9 && options.arena) {
       respawnFighter(fighter, options.fighters || [fighter], options.arena, options.random);
       return { respawned: true };
     }
@@ -142,7 +142,7 @@ function applyDamage(target, amount, source, options = {}) {
   if (!target || !target.alive || target.shield > 0 || !Number.isFinite(amount) || amount <= 0) {
     return { applied: false, reason: 'protected' };
   }
-  if (source && source !== target && source.team === target.team) {
+  if (source && source !== target && source.team != null && target.team != null && source.team === target.team) {
     return { applied: false, reason: 'friendly_fire' };
   }
   if (typeof options.canHit === 'function' && !options.canHit(source, target)) {
