@@ -66,6 +66,19 @@ function simulateMatchTick(state, inputs, dt, tick) {
       fighter.face = Math.atan2(controls.mx, controls.mz);
     }
     const wasLeaping = !!fighter.leap;
+    if (fighter.dash) {
+      for (const target of state.fighters) {
+        if (target === fighter || !target.alive || target.team === fighter.team ||
+            fighter.dash.hit.has(target)) continue;
+        const dx = target.x - fighter.x, dz = target.z - fighter.z;
+        if (dx * dx + dz * dz >= 3.24 || Math.abs(target.y - fighter.y) >= 2) continue;
+        fighter.dash.hit.add(target);
+        applyDamage(target, fighter.dash.dmg, fighter, {
+          difficulty: state.difficulty,
+          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim)
+        });
+      }
+    }
     if (controls.fire && !(fighter.kind === 'exp' && controls.e && fighter.cde <= 0)) {
       startBasicAttack(fighter, controls.aim, state);
     }
