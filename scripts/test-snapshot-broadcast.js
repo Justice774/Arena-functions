@@ -32,7 +32,12 @@ const first = {
   }
 };
 
-broadcastSnapshot(room, first);
+const firstMetrics = broadcastSnapshot(room, first, { measure: true });
+assert.equal(firstMetrics.sent, 5, 'all healthy sockets receive the snapshot');
+assert.equal(firstMetrics.skippedBuffered, 1, 'the congested socket is counted as skipped');
+assert.equal(firstMetrics.serializationCount, 2, 'serialization is performed once per equivalent event-ack group');
+assert.ok(firstMetrics.serializedBytes > 0, 'telemetry reports serialized payload bytes');
+assert.ok(firstMetrics.durationMs >= firstMetrics.serializationMs, 'broadcast timing includes serialization');
 assert.equal(slow.sent.length, 0, 'a congested socket is not given another snapshot');
 assert.equal(healthy.sent.length, 1, 'healthy socket receives the current snapshot');
 assert.equal(acknowledged.sent.length, 1);
