@@ -34,6 +34,12 @@
   function isSinCrest(elapsed) {
     return Math.abs(Math.sin(2 * elapsed)) > 0.9;
   }
+  function redMoveMultiplier(surge, overheat) {
+    if (surge > 0) return 1.5;
+    if (overheat > 1.4) return 1;
+    if (overheat > 0) return 0.6;
+    return 1;
+  }
   function sinWhipDamage(crest) {
     return crest ? 25 : 13;
   }
@@ -47,6 +53,6 @@
     FIELD_TICK_INTERVAL, FIELD_START_RADIUS, FIELD_MAX_RADIUS, SIN_ARC,
     SIN_WHIP_WINDUP, SIN_WHIP_LENGTH,
     sproutSpeed, sproutDamage, fieldRadius, fieldTickTimes,
-    isSinCrest, sinWhipDamage, angleWithinArc
+    isSinCrest, redMoveMultiplier, sinWhipDamage, angleWithinArc
   });
 });
