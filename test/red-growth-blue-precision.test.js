@@ -108,3 +108,15 @@ test('sin directional Q remains blocked by a hostile wall', () => {
   step(room, 100, 110);
   assert.equal(target.hp, target.maxHp);
 });
+
+test('red and blue basic attacks use their new server cooldowns', () => {
+  const room = new MatchRoom({ id: 'red-blue-cooldowns' });
+  const red = room.addPlayer({ id: 'red', kind: 'exp', x: -10, z: 0 });
+  const blue = room.addPlayer({ id: 'blue', kind: 'sin', x: 10, z: 0 });
+  room.start();
+  room.submitInput(red.id, input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.submitInput(blue.id, input(1, { actions: [{ seq: 1, type: 'attack' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  assert.ok(Math.abs(red.cooldowns.attack - 0.9) < 1e-10);
+  assert.ok(Math.abs(blue.cooldowns.attack - 0.7) < 1e-10);
+});
