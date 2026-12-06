@@ -5,6 +5,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync('public/index.html', 'utf8');
 const gameplay = require('../public/arena-gameplay.js');
+const serverScript = fs.readFileSync('server.js', 'utf8');
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs))
   .map(([, , code]) => code);
@@ -271,3 +272,41 @@ skillSandbox.skillE(blockedWallUser,{x:0,y:0,z:1});
 assert.equal(blockedWallUser.cde,0,'invalid wall placement must preserve the skill cooldown');
 assert.equal(wallNetActions,0,'invalid wall placement must not emit a network action');
 console.log('PASS: rejected 1/x wall placement does not consume cooldown or emit a network action');
+
+
+assert.ok(html.includes('peer(id){return peerIndex.get(id)||null;}'),'host input reads use the cached peer index');
+assert.ok(html.includes('peerView=[self]'),'peer view arrays are rebuilt only when the server peer list changes');
+assert.ok(html.includes('if(now-net.inputSent<33) return;'),'guest input traffic is capped at 30 Hz');
+assert.ok(html.includes('const p=net.room.peer(f.remote)'),'remote fighters avoid rebuilding and scanning peer views');
+console.log('PASS: multiplayer peer lookups are cached and guest input updates are rate-limited');
+
+const broadcastStart=serverScript.indexOf('function schedulePeerBroadcast(');
+const broadcastEnd=serverScript.indexOf('function removeClient(',broadcastStart);
+if(broadcastStart<0||broadcastEnd<=broadcastStart) throw new Error('Could not isolate room broadcast scheduler');
+let timerId=0,broadcastCount=0,broadcastRevision=-1;
+const pendingTimers=new Map();
+const room={id:'arena-test',revision:0,broadcastTimer:null};
+const serverSandbox={
+  rooms:new Map([[room.id,room]]),
+  broadcastPeers:r=>{broadcastCount++;broadcastRevision=r.revision;},
+  setTimeout:(fn,delay)=>{const id=++timerId;pendingTimers.set(id,{fn,delay});return id;},
+  clearTimeout:id=>pendingTimers.delete(id)
+};
+vm.runInNewContext(serverScript.slice(broadcastStart,broadcastEnd)+'\\nglobalThis.__scheduler={schedulePeerBroadcast,cancelPeerBroadcast};',serverSandbox,{filename:'server.js:room-broadcast'});
+serverSandbox.__scheduler.schedulePeerBroadcast(room);
+room.revision=1;
+serverSandbox.__scheduler.schedulePeerBroadcast(room);
+room.revision=2;
+serverSandbox.__scheduler.schedulePeerBroadcast(room);
+assert.equal(pendingTimers.size,1,'many rapid presence updates schedule only one room broadcast');
+const [timerKey,timerTask]=pendingTimers.entries().next().value;
+assert.equal(timerTask.delay,33,'room presence broadcasts are coalesced to roughly 30 Hz');
+pendingTimers.delete(timerKey);
+timerTask.fn();
+assert.equal(broadcastCount,1,'coalesced updates produce one peer snapshot');
+assert.equal(broadcastRevision,2,'the broadcast contains the latest room state');
+assert.equal(room.broadcastTimer,null,'broadcast timer clears after delivery');
+serverSandbox.__scheduler.schedulePeerBroadcast(room);
+serverSandbox.__scheduler.cancelPeerBroadcast(room);
+assert.equal(pendingTimers.size,0,'room removal cancels a pending broadcast');
+console.log('PASS: server coalesces room presence snapshots and cancels pending broadcasts safely');
