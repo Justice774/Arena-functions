@@ -97,6 +97,7 @@ input{font:inherit;color:inherit;background:#1d2344;border:1px solid #3a4375;bor
   <div class="row"><button class="btn big" id="resume">Продолжить</button><button class="btn" id="toMenu">В меню</button></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/arena-gameplay.js"></script>
 
 <script>
 "use strict";
@@ -116,7 +117,7 @@ const KINDS={
    q:['Пифагор',10],e:['(√2)² = 2',9],
    qd:'треугольная клетка в прицеле: держит врага и через 1,1 с бьёт',ed:'2 выстрела складывают треугольники в квадрат',
    f:x=>Math.sqrt(x),dom:[-.5,4,-.5,2.4]},
- sin:{name:'y = sin x',color:'#38d6ff',hp:100,m:0.66,range:7,max:9,rate:.4,delay:0,
+ sin:{name:'y = sin x',color:'#38d6ff',hp:100,m:0.66,range:7,max:9,rate:.7,delay:0,
    desc:'Хлыст-синусоида. На гребне волны (|sin| > 0,9) критический удар: лови ритм по графику.',
    q:['Резонанс',8],e:['Сдвиг фазы',9],
    qd:'три расходящиеся волны (перепрыгивай)',ed:'1,3 с неуязвимости и ускорения',
@@ -131,10 +132,10 @@ const KINDS={
    q:['Разрыв',6],e:['Асимптота',10],
    qd:'телепорт в точку прицела',ed:'стена: враги не пройдут и не пробьют, а ты бьёшь сквозь неё',
    f:x=>1/x,dom:[-5,5,-5,5]},
- exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:0.93,range:7,max:9,rate:.2,delay:0,fly:28,
-   desc:'Разгорающийся луч: пока держишь его на одной цели, урон растёт как eˣ. Сорвался — x = 0.',
-   q:['Цепная реакция',9],e:['(eˣ)′ = eˣ',11],
-   qd:'заражает цель: урон удваивается 4 → 8 → 16 и перекидывается на соседей',ed:'4 с накопленный x не сбрасывается',
+ exp:{name:'y = eˣ',color:'#ff5a5a',hp:100,m:0.93,range:7,max:9,rate:.9,delay:0,fly:14,
+   desc:'Росток ускоряется в полёте и становится опаснее с расстоянием. Q — растущее поле, E — разгон с перегревом.',
+   q:['Зона роста',9],e:['Всплеск',11],
+   qd:'сажает поле, которое растёт и наносит периодический урон',ed:'1,6 с ускорения, затем 3 с перегрева — нельзя атаковать',
    f:x=>Math.exp(x),dom:[-3,3,-1,12]},
  abs:{name:'y = |x|',color:'#5ee68a',hp:115,m:0.61,range:8,max:12,rate:.75,delay:0,fly:24,
    desc:'Два копья разом под малым углом, буквой V, только вперёд. От стен отражаются.',
@@ -292,7 +293,7 @@ function spawn(f){
     if(md>bd){bd=md;best=[x,z];}
   }
   Object.assign(f,{x:best[0],z:best[1],vy:0,hp:f.d.hp,alive:true,dead:0,calm:0,shield:1.5,guard:0,absorb:0,boost:0,squared:0,keep:0,x_:0,lock:null,lockT:0,sick:null,echo:0,held:0,series:0,seriesT:0,
-    leap:null,dash:null,cd:0,cdq:0,cde:0});
+    leap:null,dash:null,surge:0,overheat:0,cd:0,cdq:0,cde:0});
   f.y=groundAt(f.x,f.z,.55,10);f.face=Math.atan2(-f.x,-f.z);f.mesh.g.visible=true;
 }
 
@@ -300,11 +301,11 @@ function floatText(x,y,z,s,color){
   const el=document.createElement('div');el.className='dmg';el.textContent=s;el.style.color=color;
   $('labels').appendChild(el);texts.push({el,x,y,z,t:.9});
 }
-function hurt(t,amount,from,note){
+function hurt(t,amount,from,note,origin){
   if(!t.alive||t.shield>0||(net&&net.role==='client')) return false;
   if(from&&!foe(from,t)) return false;
   // Central damage gate: no class or effect may deal damage through any 1/x wall.
-  if(from&&wallBlocksSegment(from,t)) return false;
+  if(from&&wallBlocksSegment(origin||from,t)) return false;
   t.calm=CALM;if(from) from.calm=CALM; // бой прерывает реген у обоих
   if(t.absorb>0){ // |−n| = n
     t.hp=Math.min(t.d.hp,t.hp+amount*.5);floatText(t.x,t.y+2.2,t.z,'+'+Math.round(amount*.5),'#5ee68a');return false;}
@@ -475,9 +476,47 @@ function moveRay(e,dt){
   return false;
 }
 function whip(f){
-  const v=Math.abs(Math.sin(2*time)),crest=v>.9;
-  fire(f,{instant:true,speed:100,max:9,width:1.2,pierce:true,size:crest?.3:.18,off:d=>Math.sin(d*1.8)*.9*Math.min(1,d/2),
-    onHit:t=>hurt(t,crest?24:8+5*v,f,crest?'гребень!':`|sin| = ${v.toFixed(2)}`)});
+  const crest=GAMEPLAY.isSinCrest(time),points=[];
+  const nx=Math.sin(f.face),nz=Math.cos(f.face);
+  let previous={x:f.x,y:f.y+1,z:f.z};
+  for(let d=.6;d<=8;d+=.2){
+    const off=Math.sin(d*1.8)*.9*Math.min(1,d/2);
+    const point={x:f.x+nx*d+nz*off,y:f.y+1,z:f.z+nz*d-nx*off};
+    if(solidAt(point.x,point.y,point.z,f)||wallBlocksSegment(previous,point)) break;
+    points.push(new THREE.Vector3(point.x,point.y,point.z));previous=point;
+  }
+  if(points.length<2) return;
+  const geometry=new THREE.BufferGeometry().setFromPoints(points);
+  const material=new THREE.LineBasicMaterial({color:f.d.color,transparent:true,opacity:.95});
+  const mesh=new THREE.Line(geometry,material);scene.add(mesh);
+  effects.push({type:'whip',m:mesh,t:0,owner:f,x:f.x,y:f.y,z:f.z,a:f.face,crest,points,hit:false,duration:GAMEPLAY.SIN_WHIP_WINDUP});
+}
+function sprout(f){
+  const geometry=new THREE.SphereGeometry(.34,12,10);
+  const material=new THREE.MeshBasicMaterial({color:0xff7777});
+  const mesh=new THREE.Mesh(geometry,material);
+  const glow=new THREE.Mesh(new THREE.SphereGeometry(.58,10,8),new THREE.MeshBasicMaterial({color:0xff3333,transparent:true,opacity:.2,depthWrite:false}));
+  mesh.add(glow);scene.add(mesh);
+  effects.push({type:'sprout',m:mesh,t:0,owner:f,x:f.x,y:f.y,z:f.z,a:f.face,
+    distance:.6,totalDistance:.6,speed:5,maxSpeed:14,max:10,width:.72,hit:false});
+}
+function reachableBeforeWall(f,aim,max){
+  const dx=aim.x-f.x,dz=aim.z-f.z,len=Math.hypot(dx,dz)||1,limit=Math.min(len,max);
+  const start={x:f.x,y:f.y,z:f.z};let point={x:f.x,y:f.y,z:f.z};
+  for(let d=Math.min(.4,limit);d<=limit+1e-9;d+=.4){
+    const x=clamp(f.x+dx/len*d,-ARENA+1,ARENA-1),z=clamp(f.z+dz/len*d,-ARENA+1,ARENA-1);
+    const y=groundAt(x,z,.55,20);
+    if(wallBlocksSegment(start,{x,y,z})||blocked(x,z,y)) break;
+    point={x,y,z};
+  }
+  return point;
+}
+function growField(f,aim){
+  const p=reachableBeforeWall(f,aim,10);
+  const geometry=new THREE.CircleGeometry(1,48);
+  const material=new THREE.MeshBasicMaterial({color:0xff5a5a,transparent:true,opacity:.2,side:THREE.DoubleSide,depthWrite:false});
+  const mesh=new THREE.Mesh(geometry,material);mesh.rotation.x=-Math.PI/2;mesh.position.set(p.x,p.y+.07,p.z);scene.add(mesh);
+  effects.push({type:'field',m:mesh,t:0,owner:f,x:p.x,y:p.y,z:p.z,nextTick:GAMEPLAY.FIELD_FIRST_TICK,duration:GAMEPLAY.FIELD_DURATION});
 }
 function pull(f){
   fire(f,{instant:true,speed:100,max:11,width:1.05,onHit:t=>{
@@ -511,7 +550,10 @@ function attack(f,aim){
   if(k==='inv') pull(f);
   if(k==='abs') for(const side of [-1,1]) spear(f,f.face+side*SPREAD); // сразу два, буквой V
   if(k==='sq') squares(f,aim);
-  if(k==='exp') heat(f);
+  if(k==='exp'){
+    if(f.surge>0||f.overheat>0) return;
+    sprout(f);
+  }
   if(k==='tan'){
     pillars(f,f.face,.33);
     if(f.echo>0) pillars(f,f.face,1.05); // тот же залп через период
@@ -528,8 +570,9 @@ function skillQ(f,aim){
   if(k==='sin') for(let i=0;i<3;i++){
     const m=new THREE.Mesh(new THREE.TorusGeometry(1,.14,8,64),new THREE.MeshBasicMaterial({color:f.d.color,transparent:true}));
     m.rotation.x=Math.PI/2;m.position.set(f.x,f.y+.4,f.z);m.visible=false;scene.add(m);
-    effects.push({type:'ring',m,t:-i*.35,owner:f,hit:new Set()});
+    effects.push({type:'ring',m,t:-i*.3,owner:f,hit:new Set(),a:f.face,arc:GAMEPLAY.SIN_ARC});
   }
+  if(k==='exp') growField(f,aim);
   if(k==='sq'){
     const p=reach(f,aim,13);
     f.leap={x0:f.x,y0:f.y,z0:f.z,x1:p.x,y1:p.y,z1:p.z,t:0,T:.8};
@@ -559,6 +602,7 @@ function skillE(f,aim){
   const k=f.kind;
   if(k==='root2') f.squared=2;
   if(k==='sin'){f.shield=1.3;f.boost=1.3;}
+  if(k==='exp'){f.surge=GAMEPLAY.RED_SURGE_DURATION;f.overheat=GAMEPLAY.RED_OVERHEAT_DURATION;f.keep=0;}
   if(k==='sq') f.guard=2.5;
   if(k==='exp') f.keep=4;
   if(k==='tan') f.echo=4;
@@ -850,7 +894,7 @@ function useSkill(id){
 }
 function updateFighter(f,dt){
   if(!f.alive){f.dead-=dt;if(f.dead<=0) spawn(f);return;}
-  for(const k of ['cd','cdq','cde','shield','guard','absorb','boost','seriesT','keep','echo','held','lockT']) f[k]=Math.max(0,f[k]-dt);
+  for(const k of ['cd','cdq','cde','shield','guard','absorb','boost','seriesT','keep','echo','held','lockT','surge','overheat']) f[k]=Math.max(0,f[k]-dt);
   if(f.calm>0) f.calm=Math.max(0,f.calm-dt);
   else f.hp=Math.min(f.d.hp,f.hp+REGEN*dt);
   if(f.lockT<=0&&f.keep<=0){f.x_=0;f.lock=null;}
@@ -871,7 +915,7 @@ function updateFighter(f,dt){
     mx=inp.mx;mz=inp.mz;
     if(inp.aiming) f.face=Math.atan2(inp.aim.x-f.x,inp.aim.z-f.z);
     else if(Math.hypot(mx,mz)>.1) f.face=Math.atan2(mx,mz);
-    if(inp.fire) attack(f,inp.aim);
+    if(inp.fire&&!(f.kind==='exp'&&inp.e&&f.cde<=0)) attack(f,inp.aim);
     if(inp.q) skillQ(f,inp.aim);
     if(inp.e) skillE(f,inp.aim);
     f.jumpWish=inp.jump;
@@ -884,7 +928,7 @@ function updateFighter(f,dt){
     if(k>=1){f.leap=null;f.vy=0;splash(f,f.x,f.y+.5,f.z,4,25,'прыжок');}
   }else{
     const len=Math.hypot(mx,mz);if(len>1){mx/=len;mz/=len;}
-    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*(f.guard>0?.7:1)*(f.held>0?.15:1);
+    let sp=(f.bot?[5,6,6.8][diff]:7.2)*(f.d.speed||1)*(f.boost>0?1.45:1)*(f.surge>0?1.8:1)*(f.guard>0?.7:1)*(f.held>0?.15:1);
     if(f.dash){
       const D=f.dash;D.t+=dt;const a=D.t<D.dur/2?D.a:D.b;
       mx=Math.sin(a);mz=Math.cos(a);sp=D.speed;
@@ -954,7 +998,7 @@ function draw(){
     M.g.position.set(f.x,f.y,f.z);M.body.rotation.y=f.face;
     M.core.rotation.y=f.kind==='root2'?0:time*1.5;
 M.core.position.y=.95+Math.sin(time*4+f.x)*.07;
-    M.bubble.visible=f.keep>0||f.shield>0||f.guard>0||f.absorb>0||f.squared>0;
+    M.bubble.visible=f.keep>0||f.shield>0||f.guard>0||f.absorb>0||f.squared>0||f.surge>0||f.overheat>0;
     M.bubble.material.opacity=f.absorb>0?.45:.22;
     M.m.opacity=f.kind==='sin'&&f.shield>0?.35:1;
     M.core.scale.setScalar(1+f.x_*.045);
@@ -998,7 +1042,7 @@ function drawGraph(){
   const t=nearestEnemy(),dist=t?Math.max(1,Math.hypot(t.x-p.x,t.z-p.z)):10;
   if(p.kind==='root2'){x=2;text=p.squared>0?`квадрат! ударов: ${p.squared}`:'1² + 1² = (√2)²';}
   if(p.kind==='sin'){x=((2*time)%(2*Math.PI));text=Math.abs(Math.sin(x))>.9?'ГРЕБЕНЬ: бей!':`сила ${Math.round(Math.abs(Math.sin(x))*100)}%`;}
-  if(p.kind==='exp'){x=p.x_*.3;text=`x = ${p.x_}${p.keep>0?' (держится)':''}`;}
+  if(p.kind==='exp'){x=null;text=p.surge>0?'ВСПЛЕСК: ускорение':p.overheat>0?'ПЕРЕГРЕВ: атака заблокирована':'росток усиливается с расстоянием';}
   if(p.kind==='inv'){x=clamp(dist/4,.25,5);text=`до врага ${dist.toFixed(1)}`;}
   if(p.kind==='sq') text=`следующий: ${(p.seriesT>0?p.series%3:0)+1}²`;
   if(p.kind==='abs') text='отражается от стен';
@@ -1194,7 +1238,7 @@ function hostSend(force){
     r:fighters.map(f=>[f.remote||(f===player?'host':''),f.kind,f.name,f.team]),
     f:fighters.map(f=>[round(f.x),round(f.y),round(f.z),round(f.face),Math.ceil(f.hp),f.alive?1:0,f.kills,f.deaths,round(f.dead>99?0:f.dead),
       (f.shield>0?1:0)|(f.guard>0?2:0)|(f.absorb>0?4:0)|(f.squared>0?8:0)|(f.keep>0?16:0)|(f.gone?32:0),
-      round(f.cd),round(f.cdq),round(f.cde),f.x_,f.series,f.squared,round(f.seriesT)]),
+      round(f.cd),round(f.cdq),round(f.cde),f.x_,f.series,f.squared,round(f.seriesT),round(f.surge),round(f.overheat)]),
     e:net.log.map(e=>[e[0],...e[2]])};
   while(g.e.length&&JSON.stringify(g).length>3600) g.e.shift(); // лимит канала 4 КБ
   send({g});
@@ -1227,9 +1271,9 @@ function clientStep(dt){
     replay(Array.isArray(g.e)?g.e:[]);
     g.f.forEach((v,i)=>{
       const f=fighters[i];if(!f) return;
-      const [x,y,z,face,hp,alive,kills,deaths,dead,flags,cd,cdq,cde,x_,series,squared,seriesT]=v.map(n=>num(n));
+      const [x,y,z,face,hp,alive,kills,deaths,dead,flags,cd,cdq,cde,x_,series,squared,seriesT,surge,overheat]=v.map(n=>num(n));
       if(!f.placed||Math.hypot(x-f.x,z-f.z)>4){f.x=x;f.y=y;f.z=z;f.placed=true;}
-      Object.assign(f,{tx:x,ty:y,tz:z,tface:face,hp,alive:!!alive,kills,deaths,dead,cd,cdq,cde,x_,series,squared,seriesT,
+      Object.assign(f,{tx:x,ty:y,tz:z,tface:face,hp,alive:!!alive,kills,deaths,dead,cd,cdq,cde,x_,series,squared,seriesT,surge,overheat,
         shield:flags&1,guard:flags&2,absorb:flags&4,keep:flags&16,gone:!!(flags&32),leap:null,dash:null});
       f.mesh.g.visible=!!alive;
     });
