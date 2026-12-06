@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --check server.js && node --check server/arena-room.js && node scripts/check-inline-js.js && node scripts/test-authoritative-room.js && node scripts/test-arena-simulation.js && node scripts/test-arena-lifecycle.js && node scripts/test-arena-lifecycle-edges.js && node scripts/test-arena-kinds.js && node scripts/test-arena-match.js && node scripts/test-arena-combat.js && node scripts/test-arena-bots.js && node scripts/test-arena-room.js && node scripts/test-server-websocket.js && node scripts/test-arena-load.js && node scripts/test-arena-network-chaos.js && node scripts/test-arena-reconnect.js && node scripts/test-client-reconnect.js && node scripts/test-remote-interpolation.js"
+    "test": "node --check server.js && node --check server/arena-room.js && node scripts/check-inline-js.js && node scripts/test-authoritative-room.js && node scripts/test-arena-simulation.js && node scripts/test-arena-lifecycle.js && node scripts/test-arena-lifecycle-edges.js && node scripts/test-arena-kinds.js && node scripts/test-arena-match.js && node scripts/test-arena-combat.js && node scripts/test-arena-bots.js && node scripts/test-arena-room.js && node scripts/test-server-websocket.js && node scripts/test-arena-load.js && node scripts/test-arena-multiroom-load.js && node scripts/test-arena-network-chaos.js && node scripts/test-arena-reconnect.js && node scripts/test-client-reconnect.js && node scripts/test-remote-interpolation.js"
   },
   "engines": {
     "node": ">=18"
