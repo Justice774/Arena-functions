@@ -132,6 +132,7 @@ function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.rand
   const side = ai.strafe * (!visible ? 0.6 : melee && distance > want ? 0.35 : 0.8);
   let mx = dx / distance * toward - dz / distance * side;
   let mz = dz / distance * toward + dx / distance * side;
+  let pathJump = false;
 
   ai.nav -= dt;
   if (!visible || (distance > want + 1 && !clearWay(fighter, target, geometry))) {
@@ -146,6 +147,7 @@ function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.rand
       const waypoint = path[0], wx = waypoint.x - fighter.x, wz = waypoint.z - fighter.z;
       const length = Math.hypot(wx, wz) || 1;
       mx = wx / length; mz = wz / length;
+      pathJump = waypoint.h > fighter.y + 0.35;
     } else { mx = 0; mz = 0; }
   }
 
@@ -173,7 +175,7 @@ function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.rand
       case 'tan': q = distance < 11 && visible; e = distance < 12; break;
     }
   }
-  const jump = random() < dt * [0, 0.15, 0.4][difficulty];
+  const jump = pathJump || random() < dt * [0, 0.15, 0.4][difficulty];
   return {
     mx, mz, aiming: true, aim, qAim, fire: visible && distance < fighter.d.max,
     q, e, jump
