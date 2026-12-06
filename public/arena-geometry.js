@@ -21,7 +21,7 @@
       return g;
     }
     function blocked(x,z,y,r=.55) {
-      for(const b of blocks) if(b.h>y+.35&&x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1) return true;
+      for(const b of blocks()) if(b.h>y+.35&&x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1) return true;
       for(const w of walls()){
         const dx=x-w.x,dz=z-w.z,baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
         if(Math.abs(dx*w.nx+dz*w.nz)<r+.25&&Math.abs(-dx*w.nz+dz*w.nx)<w.half&&y<w.h&&y+FIGHTER_HEIGHT>baseY) return true;
@@ -58,7 +58,7 @@
     function wallBlocksSegment(a,b) {
       for(let i=1;i<20;i++){
         const t=i/20,x=a.x+(b.x-a.x)*t,y=a.y+1+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t;
-        for(const w of walls){
+        for(const w of walls()){
           const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6),dx=x-w.x,dz=z-w.z;
           if(y>=baseY&&y<w.h&&Math.abs(dx*w.nx+dz*w.nz)<.35&&Math.abs(-dx*w.nz+dz*w.nx)<w.half) return true;
         }
