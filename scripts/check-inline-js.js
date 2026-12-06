@@ -137,6 +137,7 @@ assert.match(html, /new THREE\.RingGeometry\(1,1\.14/);
 assert.match(html, /function spawn\(f\)[\s\S]*?if\(blocked\(x,z,y,\.55\)\)continue/, 'respawn candidates must reject solid overlap');
 assert.match(html, /f\.y=groundAt\(f\.x,f\.z,\.55,20\);[\s\S]*?splash\(f,f\.x,f\.y\+\.5,f\.z,4,25,'прыжок'\)/, 'leap completion must settle on the actual landing surface');
 assert.match(html, /function reach\(f,aim,max\)[\s\S]*?if\(!blocked\(x,z,y\)&&y<=f\.y\+3\.3\)/, 'teleport landing candidates must be collision-free');
+assert.match(html, /while\(P\.length&&Math\.hypot\(P\[0\]\.x-f\.x,P\[0\]\.z-f\.z\)<\.45[\s\S]*?mx=0;mz=0;/, 'bots must consume the final path waypoint and stop instead of charging into blocked targets');
 assert.ok(html.includes("effects.push({type:'ring',m,t:-i*.3,owner:f,x:f.x,y:f.y,z:f.z,hit:new Set(),a:f.face,arc});"), 'blue waves must retain their world-space origin');
 assert.match(html, /function solidBlocksSegment/);
 assert.match(html, /if\(from&&solidBlocksSegment\(origin\|\|from,t\)\) return false/);
@@ -147,3 +148,5 @@ console.log('PASS: blue wave origin and centralized wall/cover damage blocking')
 console.log('PASS: red sprout, growth field, surge and blue precision tuning');
 
 console.log('PASS: respawn safety, teleport landing validation and leap landing recovery');
+
+console.log('PASS: bot path completion does not stall or revert to blocked straight-line movement');
