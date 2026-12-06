@@ -18,6 +18,17 @@ assert.equal(final.length, 16);
 assert.equal(final[0].seq, 985);
 assert.equal(final.at(-1).seq, 1000);
 
+let cursor = 0;
+const replayed = [];
+while (cursor < events.length) {
+  const batch = selectPendingEvents(events, cursor);
+  assert.ok(batch.length > 0, 'a non-empty backlog must always make forward progress');
+  replayed.push(...batch.map(event => event.seq));
+  cursor = batch.at(-1).seq;
+}
+assert.deepEqual(replayed, events.map(event => event.seq),
+  'repeated bounded batches eventually replay every pending event exactly once');
+
 assert.deepEqual(selectPendingEvents(events, 1000), []);
 assert.deepEqual(selectPendingEvents(null, 0), []);
 assert.deepEqual(selectPendingEvents(events, 0, 0), []);
