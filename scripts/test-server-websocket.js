@@ -102,7 +102,7 @@ async function connect(port) {
 
     const firstSnapshot = waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId);
-    send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 5, bots: [] } });
+    send(host, { type: 'start_match', settings: { mode: 'time', timeLimit: 1, bots: [] } });
     const first = await firstSnapshot;
     const matchId = first.snapshot.state.matchId;
     assert.equal(first.snapshot.state.fighters.length, 2,
@@ -129,6 +129,9 @@ async function connect(port) {
     assert.ok(afterOwnerExit.snapshot.tick > later.snapshot.tick,
       'server simulation continues after the original owner disconnects');
 
+    await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.state.finished);
     const rematchSnapshot = waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId &&
       m.snapshot.state.matchId !== matchId);
