@@ -215,7 +215,7 @@ function percentile(values, p) {
     assert.ok(minAck >= 20,
       'every client input should be accepted and acknowledged by the authoritative server');
     assert.ok(maxClientInputBufferedBytes < 256 * 1024,
-      'healthy localhost clients should not accumulate a large WebSocket send backlog');
+      'healthy localhost clients should not accumulate a large outbound input queue');
     assert.ok(totalSnapshots >= clients.length * 20,
       'aggregate snapshot delivery should remain active across all rooms');
 
