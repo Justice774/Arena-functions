@@ -33,6 +33,12 @@ const redSurge = fighter({ kind: 'exp', surge: 1, overheat: 0 });
 stepMovement(redSurge, { mx: 1, mz: 0 }, 1 / 60, arena);
 assert.ok(redSurge.x + 8 > 7.2 / 60, 'red surge movement multiplier is applied');
 
+
+const easyBot = fighter({ bot: true, difficulty: 0 });
+stepMovement(easyBot, { mx: 1, mz: 0 }, 1 / 60, arena);
+assert.ok(Math.abs(easyBot.x + 8 - 5 / 60) < 1e-6,
+  'easy bot movement uses its own slower speed instead of medium difficulty');
+
 const jump = fighter();
 stepMovement(jump, { mx: 0, mz: 0, jump: true }, 1 / 60, arena);
 assert.ok(jump.y > 0 && jump.vy > 0, 'grounded jump starts with server gravity');
