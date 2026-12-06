@@ -9,6 +9,7 @@ const { createMatchState, simulateMatchTick } = require('../server/arena-match')
 const descriptor = { hp: 100, m: 0.93, range: 7, max: 9, rate: 0.9, delay: 0, q: ['Q', 9], e: ['E', 11] };
 const arena = createArena({ blocks: [], walls: [] });
 const context = createBotContext(arena);
+assert.equal(context.navHeights.length, 48 * 48, 'static navigation heights are precomputed once per arena');
 const bot = createFighterState({ id: 'bot', kind: 'exp', team: 2, bot: true, descriptor });
 const target = createFighterState({ id: 'target', kind: 'sin', team: 1, descriptor });
 bot.x = -7; bot.z = -8;
