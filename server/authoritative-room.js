@@ -110,10 +110,21 @@ class AuthoritativeRoom {
     // The client echoes the server timestamp from its latest snapshot. This lets
     // us reject queued controls after a long network stall instead of treating
     // an old Q/E/jump press as a fresh action when TCP finally drains.
-    if (packet.serverTime !== undefined &&
-        (!Number.isFinite(packet.serverTime) ||
-         packet.serverTime > acceptedAt + DEFAULT_INPUT_FUTURE_SKEW_MS ||
-         acceptedAt - packet.serverTime > DEFAULT_MAX_INPUT_AGE_MS)) return false;
+    if (packet.serverTime !== undefined) {
+      if (!Number.isFinite(packet.serverTime) ||
+          packet.serverTime > acceptedAt + DEFAULT_INPUT_FUTURE_SKEW_MS) return false;
+      if (acceptedAt - packet.serverTime > DEFAULT_MAX_INPUT_AGE_MS) {
+        // Drop delayed ability/jump edges as well as stale movement. Otherwise
+        // the next fresh packet could replay a Q/E/jump pressed during an outage.
+        for (const key of ['q', 'e', 'jump']) {
+          if (Number.isSafeInteger(packet[key]) && packet[key] >= 0) {
+            const lastKey = key === 'q' ? 'lastQ' : key === 'e' ? 'lastE' : 'lastJump';
+            player[lastKey] = Math.max(player[lastKey], packet[key]);
+          }
+        }
+        return false;
+      }
+    }
 
     const input = sanitizeInput(packet);
     if (!input) return false;
