@@ -84,7 +84,7 @@ assert.match(html, /e\.type==='field'/);
 assert.match(html, /e\.type==='whip'/);
 assert.match(html, /e\.type==='ring'/);
 assert.match(html, /new THREE\.RingGeometry\(1,1\.14/);
-assert.match(html, /type:'ring',m,t:-i\\*\\.3,owner:f,x:f\\.x,y:f\\.y,z:f\\.z/);
+assert.ok(html.includes("effects.push({type:'ring',m,t:-i*.3,owner:f,x:f.x,y:f.y,z:f.z,hit:new Set(),a:f.face,arc});"), 'blue waves must retain their world-space origin');
 assert.match(html, /function solidBlocksSegment/);
 assert.match(html, /solidBlocksSegment\(from,to\)/);
 console.log('PASS: blue wave origin and red field obstruction checks');
