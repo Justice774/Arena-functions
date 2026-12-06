@@ -456,7 +456,7 @@ test('class E/Q abilities apply server-owned defensive states', () => {
   assert.equal(root2.squared, 2);
   assert.ok(sin.shield > 1.2 && sin.boost > 1.2);
   assert.ok(sq.guard > 2.4);
-  assert.ok(exp.keep > 3.9);
+  assert.equal(exp.overdrive, 3);
   assert.ok(abs.absorb > 1.4);
   assert.ok(tan.echo > 3.9);
 });
@@ -531,12 +531,12 @@ test('eˣ basic attack launches a server projectile and applies heat damage on i
   room.step(STEP_SECONDS, 110);
   assert.equal(room.projectiles.length, 1);
   assert.equal(room.snapshot().projectiles.length, 1);
-  for (let i = 0; i < 7; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  for (let i = 0; i < 12; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.ok(target.hp < target.maxHp);
   assert.equal(room.projectiles.length, 0);
-  assert.equal(attacker.x_, 1);
-  assert.equal(attacker.lockId, target.id);
-  assert.ok(room.events.some(event => event.type === 'projectile_hit' && event.targetId === target.id));
+  assert.equal(attacker.heatStacks, 1);
+  assert.equal(attacker.heatTargetId, target.id);
+  assert.ok(room.events.some(event => event.type === 'heat_hit' && event.targetId === target.id));
 });
 
 test('eˣ projectile is stopped by a hostile wall before it can hit', () => {
@@ -550,53 +550,55 @@ test('eˣ projectile is stopped by a hostile wall before it can hit', () => {
   room.step(STEP_SECONDS, 110);
   for (let i = 0; i < 12; i++) room.step(STEP_SECONDS, 120 + i * 16);
   assert.equal(target.hp, target.maxHp);
-  assert.equal(room.events.some(event => event.type === 'projectile_hit'), false);
+  assert.equal(room.events.some(event => event.type === 'heat_hit'), false);
   assert.equal(room.projectiles.length, 0);
 });
 
-test('eˣ Q infection projectile applies timed pulses and spreads once to nearby fighters', () => {
-  const room = new MatchRoom({ id: 'room-exp-infection' });
-  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
-  const infected = room.addPlayer({ id: 'infected', kind: 'sin', x: 1.5, z: 0 });
-  const nearby = room.addPlayer({ id: 'nearby', kind: 'root2', x: 1.5, z: 2 });
-  room.start();
-  attacker.shield = 0; infected.shield = 0; nearby.shield = 0;
-  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
-  room.step(STEP_SECONDS, 110);
-  assert.equal(room.projectiles[0].type, 'infect');
-  for (let i = 0; i < 70; i++) room.step(STEP_SECONDS, 120 + i * 16);
-  assert.ok(infected.hp < infected.maxHp);
-  assert.ok(room.events.some(event => event.type === 'infection_pulse' && event.targetId === infected.id));
-  assert.ok(room.events.some(event => event.type === 'infection_spread' && event.targetId === nearby.id));
-  assert.ok(nearby.sick);
-});
-
-test('eˣ infection projectile is stopped by a hostile wall', () => {
-  const room = new MatchRoom({ id: 'room-exp-infection-wall' });
+test('eˣ Q creates a delayed ignition zone at the aimed point', () => {
+  const room = new MatchRoom({ id: 'room-exp-ignition' });
   const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', kind: 'sin', x: 1.5, z: 0 });
   room.start();
   attacker.shield = 0; target.shield = 0;
-  room.addBarrier({ ownerId: target.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: attacker.y });
-  room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.submitInput(attacker.id, input(1, { aimX: 1.5, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  for (let i = 0; i < 15; i++) room.step(STEP_SECONDS, 120 + i * 16);
-  assert.equal(target.sick, null);
-  assert.equal(room.events.some(event => event.type === 'infection'), false);
+  assert.equal(room.zones.length, 1);
+  assert.equal(room.zones[0].label, 'eˣ ignition');
+  assert.equal(room.zones[0].delay, 0.65);
+  assert.equal(target.hp, target.maxHp);
+  target.y = room.zones[0].y;
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.ok(target.hp < target.maxHp);
+  assert.ok(room.events.some(event => event.type === 'zone_hit' && event.targetId === target.id));
 });
 
-test('sin whip follows its curved instant path and can hit multiple fighters', () => {
+test('eˣ ignition zone damage is blocked by a hostile wall', () => {
+  const room = new MatchRoom({ id: 'room-exp-ignition-wall' });
+  const attacker = room.addPlayer({ id: 'exp', kind: 'exp', x: 0, z: 0 });
+  const target = room.addPlayer({ id: 'target', kind: 'sin', x: 5, z: 0 });
+  room.start();
+  attacker.shield = 0; target.shield = 0;
+  room.submitInput(attacker.id, input(1, { aimX: 4, aimZ: 0, actions: [{ seq: 1, type: 'skillQ' }] }), 100);
+  room.step(STEP_SECONDS, 110);
+  target.y = room.zones[0].y;
+  room.addBarrier({ ownerId: target.id, x: 4.5, z: 0, nx: 1, nz: 0, half: 3, baseY: target.y });
+  for (let i = 0; i < 42; i++) room.step(STEP_SECONDS, 120 + i * 16);
+  assert.equal(target.hp, target.maxHp);
+  assert.equal(room.events.some(event => event.type === 'zone_hit' && event.targetId === target.id), false);
+});
+
+test('sin whip requires alignment with its curved path instead of sweeping a broad lane', () => {
   const room = new MatchRoom({ id: 'room-sin-whip' });
   const attacker = room.addPlayer({ id: 'sin', kind: 'sin', x: -2, z: 0 });
-  const first = room.addPlayer({ id: 'first', kind: 'root2', x: 1.5, z: 0 });
-  const second = room.addPlayer({ id: 'second', kind: 'sq', x: 2.5, z: 0 });
+  const aligned = room.addPlayer({ id: 'aligned', kind: 'root2', x: 1.5, z: 0 });
+  const dodged = room.addPlayer({ id: 'dodged', kind: 'sq', x: 2.5, z: 0 });
   room.start();
-  attacker.shield = 0; first.shield = 0; second.shield = 0;
+  attacker.shield = 0; aligned.shield = 0; dodged.shield = 0;
   room.submitInput(attacker.id, input(1, { aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }] }), 100);
   room.step(STEP_SECONDS, 110);
-  assert.ok(first.hp < first.maxHp);
-  assert.ok(second.hp < second.maxHp);
-  assert.equal(room.events.filter(event => event.type === 'whip_hit').length, 2);
+  assert.ok(aligned.hp < aligned.maxHp);
+  assert.equal(dodged.hp, dodged.maxHp);
+  assert.equal(room.events.filter(event => event.type === 'whip_hit').length, 1);
 });
 
 test('sin whip is stopped by a hostile 1/x wall', () => {
