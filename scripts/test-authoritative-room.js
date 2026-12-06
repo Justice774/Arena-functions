@@ -53,11 +53,12 @@ assert.ok(stale.droppedMs > 0, 'excess backlog is dropped rather than causing an
 assert.equal(ticks.at(-1).input.mx, 0, 'stale client input becomes neutral');
 assert.equal(ticks.at(-1).input.fire, false, 'stale input cannot leave firing stuck on');
 
+const staleEdgeResults = [];
 const staleEdges = new AuthoritativeRoom({
   roomId: 'arena-stale',
   inputTimeoutMs: 100,
   initialState: {},
-  simulateTick() {}
+  simulateTick(state, inputs) { staleEdgeResults.push(inputs.get('p').q); }
 });
 assert.equal(staleEdges.addPlayer('p'), true);
 assert.equal(staleEdges.submitInput('p', { seq: 1, q: 1 }, 0), true);
@@ -67,7 +68,7 @@ assert.equal(expiredEdge.steps, 5);
 assert.equal(staleEdges.submitInput('p', { seq: 2, q: 1 }, 201), true);
 const resumed = staleEdges.advance(218);
 assert.equal(resumed.steps, 1);
-assert.equal(staleEdges._inputsForTick(218).get('p').q, false,
+assert.equal(staleEdgeResults.at(-1), false,
   'an ability press from an expired packet must not fire after the player resumes');
 staleEdges.stop();
 
