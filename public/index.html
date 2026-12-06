@@ -1236,6 +1236,7 @@ function frame(now){
         '\nupdate '+avg(perfUpdateSum)+' ms'+
         '\ndraw '+avg(perfDrawSum)+' ms'+
         '\nrender '+avg(perfRenderSum)+' ms'+
+        '\nnet '+(net&&net.serverMode?('interp '+Math.round(net.interpolationDelay||100)+'ms / jitter '+Math.round(net.snapshotJitter||0)+'ms'):'—')+
         '\nfighters '+fighters.length+'  effects '+effects.length;
       perfWindow=end;perfFrames=0;perfFrameSum=perfUpdateSum=perfDrawSum=perfRenderSum=0;
     }
