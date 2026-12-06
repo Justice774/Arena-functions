@@ -28,10 +28,17 @@ Do not describe the game as server-authoritative until this path is replaced.
 
 This is a tested foundation, **not yet wired to live matches**. The callback still needs the actual Arena game rules.
 
+## Progress in this branch
+
+- `server/authoritative-room.js`: tested fixed-step room scheduler, bounded input validation, sequence checks, 10-player cap, stale-input neutralization, and independently paced snapshots.
+- `server/arena-simulation.js`: first server-side fighter movement slice. It runs movement, normalized directional input, facing, ground jump/gravity, sampled leap travel, dash travel, and existing speed modifiers using the shared geometry module. It has no Three.js or DOM dependency.
+- `public/arena-geometry.js` and `public/arena-world.js`: shared collision and static map definitions.
+- Automated tests cover the movement slice and room runtime. These modules are **not yet connected to live WebSocket rooms**; the current live game remains host-authoritative.
+
 ## Migration order
 
-1. **Foundation complete:** deterministic arena geometry/collision helpers now live in `public/arena-geometry.js`, and the 16 static cover blocks are defined in `public/arena-world.js`. The browser imports both modules; Node can require the same files without Three.js or DOM. This prevents server/client map and collision rules from drifting.
-2. Port fighter state, collision, cooldowns, damage, death/respawn, and all seven classes' basic/Q/E abilities into server-only simulation code. Preserve the existing balance and wall/cover rules.
+1. **Shared world and geometry complete:** deterministic arena geometry/collision helpers live in `public/arena-geometry.js`, and the 16 static cover blocks are defined in `public/arena-world.js`. Both browser and Node can load them.
+2. **Movement slice started:** `server/arena-simulation.js` now owns a tested movement step. Next, complete authoritative fighter state, collision, cooldowns, damage, death/respawn, and all seven classes' basic/Q/E abilities. Preserve existing balance and wall/cover rules.
 3. Port bot decision-making and navigation to the server; clients must never decide bot actions.
 4. Replace host/client room roles with room owner metadata only. Every participant, including the creator, submits input to the server. No participant sends authoritative state.
 5. Broadcast server snapshots; clients interpolate remote entities and use bounded local prediction/reconciliation for their own fighter.
