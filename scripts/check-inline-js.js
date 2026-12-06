@@ -158,7 +158,7 @@ if(navStart<0||navEnd<=navStart) throw new Error('Could not isolate bot navigati
 const navSandbox={walls:[],blocks:[],FIGHTER_HEIGHT:1.9,groundAt:(x,z,r,y)=>{
   let g=0;for(const b of navSandbox.blocks)if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35)g=Math.max(g,b.h);return g;
 }};
-vm.runInNewContext(replacement,navSandbox,{filename:'public/index.html:bot-nav-height'});
+vm.runInNewContext(gameScript.slice(navStart,navEnd),navSandbox,{filename:'public/index.html:bot-nav-height'});
 navSandbox.walls=[{x:0,z:0,nx:1,nz:0,half:3,baseY:2.4,h:5}];
 assert.equal(navSandbox.navHeight(0,0),0,'bots can navigate under a raised wall when their full body clears its underside');
 navSandbox.blocks=[{x0:-2,x1:2,z0:-2,z1:2,h:1}];
