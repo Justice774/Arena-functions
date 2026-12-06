@@ -655,8 +655,8 @@ function reach(f,aim,max){
   return {x:f.x,y:f.y,z:f.z};
 }
 function invWallPlacement(f){
-  const nx=Math.sin(f.face),nz=Math.cos(f.face),x=f.x+nx*2.4,z=f.z+nz*2.4,half=3,thickness=.15,baseY=f.y,h=f.y+2.6;
-  // Reject walls that would overlap arena bounds, solid cover, or another wall.
+  const nx=Math.sin(f.face),nz=Math.cos(f.face),x=f.x+nx*2.4,z=f.z+nz*2.4,half=3,baseY=f.y,h=f.y+2.6;
+  // Reject walls that would overlap arena bounds, solid cover, another wall, or a fighter.
   for(let d=-half;d<=half;d+=.3){
     const px=x+nz*d,pz=z-nx*d;
     if(Math.abs(px)>ARENA-.6||Math.abs(pz)>ARENA-.6) return null;
@@ -665,6 +665,13 @@ function invWallPlacement(f){
       const dx=px-w.x,dz=pz-w.z,wb=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
       if(h>wb&&baseY<w.h&&Math.abs(dx*w.nx+dz*w.nz)<.35&&Math.abs(-dx*w.nz+dz*w.nx)<w.half+.2) return null;
     }
+  }
+  // Match blocked(): fighters need clearance for their full 1.9-unit body and radius.
+  for(const other of fighters){
+    if(other===f||!other.alive||h<=other.y||baseY>=other.y+FIGHTER_HEIGHT) continue;
+    const dx=other.x-x,dz=other.z-z;
+    const normal=Math.abs(dx*nx+dz*nz),tangent=Math.abs(-dx*nz+dz*nx);
+    if(normal<.8&&tangent<half+.55) return null;
   }
   return {x,z,nx,nz,half,baseY,h};
 }
