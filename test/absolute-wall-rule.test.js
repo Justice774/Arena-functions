@@ -64,3 +64,20 @@ test('1/x wall blocks the wall owner own sin whip before it reaches a target', (
   assert.equal(target.hp, target.maxHp);
   assert.equal(room.events.some(event => event.type === 'whip_hit' && event.targetId === target.id), false);
 });
+
+
+test('every class basic attack is blocked by its own 1/x wall', () => {
+  for (const kind of ['root2', 'sin', 'sq', 'inv', 'exp', 'abs', 'tan']) {
+    const room = new MatchRoom({ id: 'absolute-wall-' + kind });
+    const owner = room.addPlayer({ id: 'owner', kind, x: -6, z: 0 });
+    const target = room.addPlayer({ id: 'target', kind: 'root2', x: 6, z: 0 });
+    room.start();
+    owner.shield = 0; target.shield = 0;
+    room.addBarrier({ ownerId: owner.id, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: owner.y });
+    room.submitInput(owner.id, input(1, {
+      aimX: 10, aimZ: 0, actions: [{ seq: 1, type: 'attack' }]
+    }), 100);
+    step(room, 100, 110);
+    assert.equal(target.hp, target.maxHp, kind + ' attack must not pass through its owner wall');
+  }
+});
