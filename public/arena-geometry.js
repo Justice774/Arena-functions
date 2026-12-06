@@ -6,8 +6,10 @@
   'use strict';
 
   function create(options) {
-    const { blocks, walls, ARENA, FIGHTER_HEIGHT, clamp } = options;
-    if (!Array.isArray(blocks) || !Array.isArray(walls) ||
+    const { ARENA, FIGHTER_HEIGHT, clamp } = options;
+    const blocks = () => options.blocks;
+    const walls = () => options.walls;
+    if (!Array.isArray(options.blocks) || !Array.isArray(options.walls) ||
         !Number.isFinite(ARENA) || !Number.isFinite(FIGHTER_HEIGHT) ||
         typeof clamp !== 'function') {
       throw new TypeError('Arena geometry requires blocks, walls, arena size, fighter height and clamp');
@@ -15,12 +17,12 @@
 
     function groundAt(x,z,r,y) {
       let g=0;
-      for(const b of blocks) if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35) g=Math.max(g,b.h);
+      for(const b of blocks()) if(x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1&&b.h<=y+.35) g=Math.max(g,b.h);
       return g;
     }
     function blocked(x,z,y,r=.55) {
       for(const b of blocks) if(b.h>y+.35&&x+r>b.x0&&x-r<b.x1&&z+r>b.z0&&z-r<b.z1) return true;
-      for(const w of walls){
+      for(const w of walls()){
         const dx=x-w.x,dz=z-w.z,baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
         if(Math.abs(dx*w.nx+dz*w.nz)<r+.25&&Math.abs(-dx*w.nz+dz*w.nx)<w.half&&y<w.h&&y+FIGHTER_HEIGHT>baseY) return true;
       }
@@ -44,8 +46,8 @@
       }
       return {x:px,y:py,z:pz};
     }
-    const solidAt=(x,y,z,_owner)=>blocks.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&y<b.h)||
-      walls.some(w=>{const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
+    const solidAt=(x,y,z,_owner)=>blocks().some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&y<b.h)||
+      walls().some(w=>{const baseY=Number.isFinite(w.baseY)?w.baseY:Math.max(0,w.h-2.6);
         return y>=baseY&&y<w.h&&Math.abs((x-w.x)*w.nx+(z-w.z)*w.nz)<.35&&Math.abs(-(x-w.x)*w.nz+(z-w.z)*w.nx)<w.half;
       });
     function sees(a,b) {
@@ -69,10 +71,10 @@
             minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z),
             minY=Math.min(a.y,b.y)+1,maxY=Math.max(a.y,b.y)+1;
       let possible=false;
-      for(const block of blocks){
+      for(const block of blocks()){
         if(maxX>block.x0&&minX<block.x1&&maxZ>block.z0&&minZ<block.z1&&minY<block.h){possible=true;break;}
       }
-      if(!possible) for(const wall of walls){
+      if(!possible) for(const wall of walls()){
         const baseY=Number.isFinite(wall.baseY)?wall.baseY:Math.max(0,wall.h-2.6);
         const halfX=wall.half*Math.abs(wall.nz)+.35*Math.abs(wall.nx);
         const halfZ=wall.half*Math.abs(wall.nx)+.35*Math.abs(wall.nz);
