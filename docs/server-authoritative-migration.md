@@ -105,3 +105,8 @@ This is an actual localhost WebSocket integration/load regression, unlike the in
 ## Snapshot serialization reuse
 
 `server/snapshot-broadcast.js` groups connected clients by their last acknowledged combat-event sequence. For each distinct acknowledgement value it filters the event list and serializes the corresponding full snapshot once, then reuses that immutable JSON payload for every client in the group. This avoids repeating the same filter/copy/JSON work for players whose event acknowledgements match, while preserving independent event delivery for clients at different acknowledgement positions. The broadcaster still skips sockets above the 256 KiB outbound-buffer threshold. `scripts/test-snapshot-broadcast.js` verifies shared payload reuse for both zero and nonzero acknowledgements and confirms filtering does not mutate the authoritative snapshot.
+
+
+## Bounded client combat-event replay
+
+The browser now processes at most 24 pending server combat events per render frame through `public/arena-network.js`. Combat events are presentation replays; canonical health, damage, movement, and match outcomes remain server-owned. A client that receives a large retained event window after a stall spreads visual replay work over multiple frames rather than executing the entire backlog in one frame. Events are not discarded by this batching helper: the client's acknowledged sequence advances only as each event is actually replayed. The helper is covered by `scripts/test-arena-network.js`, including a 1,000-event backlog and invalid sequence entries.
