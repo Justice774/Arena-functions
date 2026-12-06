@@ -705,6 +705,9 @@ const cellOf=v=>clamp(Math.floor(v+ARENA),0,NAV-1),mid=i=>i-ARENA+.5;
 const NAV_FLOOR=new Float32Array(NAV*NAV);
 for(let j=0;j<NAV;j++) for(let i=0;i<NAV;i++)
   NAV_FLOOR[j*NAV+i]=groundAt(mid(i),mid(j),.55,99);
+// Pathfinding is synchronous: reuse scratch buffers instead of allocating
+// three full-grid arrays every time each bot refreshes its route.
+const NAV_HEIGHTS=new Float32Array(NAV*NAV),NAV_FROM=new Int32Array(NAV*NAV),NAV_QUEUE=new Int32Array(NAV*NAV);
 function navHeight(x,z){
   const floor=NAV_FLOOR[cellOf(z)*NAV+cellOf(x)];
   // Match fighter collision vertically: raised walls can be passed underneath,
@@ -718,13 +721,15 @@ function navHeight(x,z){
   return floor;
 }
 function findPath(f,t){
-  const H=new Float32Array(NAV*NAV).fill(-1),from=new Int32Array(NAV*NAV).fill(-1);
+  const H=NAV_HEIGHTS,from=NAV_FROM,queue=NAV_QUEUE;
+  H.fill(-1);from.fill(-1);
   const h=(i,j)=>{const n=j*NAV+i;if(H[n]<0) H[n]=navHeight(mid(i),mid(j));return H[n];};
   const start=cellOf(f.z)*NAV+cellOf(f.x),goal=cellOf(t.z)*NAV+cellOf(t.x);
   H[start]=f.y;from[start]=start;
-  const queue=[start];let best=start,bd=1e9;
-  for(let q=0;q<queue.length;q++){
-    const n=queue[q],i=n%NAV,j=(n-i)/NAV,d=Math.hypot(mid(i)-t.x,mid(j)-t.z);
+  let head=0,tail=0,best=start,bd=1e9;
+  queue[tail++]=start;
+  while(head<tail){
+    const n=queue[head++],i=n%NAV,j=(n-i)/NAV,d=Math.hypot(mid(i)-t.x,mid(j)-t.z);
     if(d<bd){bd=d;best=n;}
     if(n===goal){best=n;break;}
     for(const [di,dj] of STEPS){
@@ -733,7 +738,7 @@ function findPath(f,t){
       const top=h(i,j)+JUMP;
       if(h(a,b)>top) continue;
       if(di&&dj&&(h(a,j)>h(i,j)+.35||h(i,b)>h(i,j)+.35)) continue; // не режем углы
-      from[m]=n;queue.push(m);
+      from[m]=n;queue[tail++]=m;
     }
   }
   const path=[];
