@@ -156,12 +156,21 @@ async function connect(port) {
     const firedEvent = inputApplied.snapshot.state.events.find(event => event.fighterId === g.id);
     assert.ok(firedEvent && firedEvent.seq > 0, 'server combat event reaches the guest');
     send(guest, { type: 'input', input: {
+      seq: 1, eventAck: firedEvent.seq, mx: 0, mz: 0, aiming: false, fire: false,
+      q: 0, e: 0, jump: 0
+    } });
+    const duplicatePacket = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.tick > inputApplied.snapshot.tick);
+    assert.ok(duplicatePacket.snapshot.state.events.some(event => event.seq === firedEvent.seq),
+      'an invalid duplicate input cannot acknowledge an event the guest has not accepted');
+    send(guest, { type: 'input', input: {
       seq: 2, eventAck: firedEvent.seq, mx: 0, mz: 0, aiming: false, fire: false,
       q: 0, e: 0, jump: 0
     } });
     const acknowledgedEvents = await waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
-      m.snapshot.tick > inputApplied.snapshot.tick &&
+      m.snapshot.tick > duplicatePacket.snapshot.tick &&
       m.snapshot.players.find(p => p.id === g.id).lastInputSeq === 2);
     assert.ok(!acknowledgedEvents.snapshot.state.events.some(event => event.seq <= firedEvent.seq),
       'server stops replaying combat events after the guest acknowledges them');
