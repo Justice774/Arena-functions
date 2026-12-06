@@ -65,6 +65,8 @@ respawnFighter(respawned, [attacker, target, respawned], arena, () => 0.5);
 assert.equal(respawned.alive, true);
 
 const friendly = createFighterState({ id: 'c2', team: 1, descriptor });
+friendly.shield = 0;
+attacker.shield = 0;
 assert.equal(applyDamage(friendly, 20, attacker).reason, 'friendly_fire');
 assert.equal(applyDamage(attacker, 20, attacker).reason, 'self_hit',
   'a fighter cannot damage itself through the shared damage resolver');
