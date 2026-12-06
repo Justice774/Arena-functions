@@ -93,3 +93,10 @@ Snapshot broadcasting is isolated in `server/snapshot-broadcast.js`. A socket wh
 ## Shared room simulation cadence
 
 The process uses one 8 ms scheduler rather than one timer per match. Each frame captures one monotonic timestamp and advances every active authoritative room once, then broadcasts each room's snapshot independently. Finished matches and legacy relay rooms are skipped. This reduces timer count and per-room cadence drift; it does not parallelize CPU work or guarantee that a computationally expensive room cannot consume event-loop time. Worker-thread isolation remains a separate scaling step if measured tick cost requires it.
+
+
+## Real WebSocket multi-room load regression
+
+`scripts/test-arena-websocket-load.js` starts the actual Node HTTP/WebSocket server and opens 100 client sockets across 10 independent authoritative rooms (10 players per room). Each room starts a match; every client then sends sequenced movement input at approximately 60 packets/second while receiving the server's 20 Hz full-state snapshots. The test records per-client snapshot counts and gaps, input acknowledgement progress, aggregate bytes delivered, and client-side outbound input buffering. It fails if any client stops receiving regular snapshots or its input stream stops being acknowledged.
+
+This is an actual localhost WebSocket integration/load regression, unlike the in-process simulation benchmark. It still does not model geographic RTT, packet loss on public networks, Render CPU/network limits, or multiple server processes. In particular, the client-side `bufferedAmount` metric is the client's outbound input queue; server-side slow-consumer handling remains covered separately by `scripts/test-snapshot-broadcast.js` with deterministic socket doubles. A deployed multi-region or two-network playtest remains a release gate.
