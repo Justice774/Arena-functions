@@ -20,6 +20,24 @@ function send(ws, data) {
 }
 
 const { broadcastSnapshot, MAX_SNAPSHOT_BUFFERED_BYTES } = require('./server/snapshot-broadcast');
+const { tickActiveRooms } = require('./server/room-scheduler');
+let simulationTimer = null;
+
+function runSimulationFrame() {
+  const now = performance.now();
+  const metrics = tickActiveRooms(rooms, now, (room, state) => {
+    broadcastSnapshot(room, state);
+  });
+  if (metrics.activeRooms === 0 && simulationTimer) {
+    clearInterval(simulationTimer);
+    simulationTimer = null;
+  }
+}
+function ensureSimulationLoop() {
+  if (simulationTimer) return;
+  simulationTimer = setInterval(runSimulationFrame, 8);
+  simulationTimer.unref();
+}
 function snapshot(room) {
   return [...room.clients].filter(c => c.readyState === WebSocket.OPEN)
     .map(c => ({ id: c.clientId, presence: c.presence || {} }));
@@ -80,8 +98,6 @@ function removeClient(ws) {
         room.resumeTokens.delete(reservation.token);
         room.game.removePlayer(reservation.clientId);
         if (room.clients.size === 0 && room.resumeTokens.size === 0) {
-          if (room.tickTimer) clearInterval(room.tickTimer);
-          room.tickTimer = null;
           room.game.stop();
           rooms.delete(room.id);
         }
@@ -102,8 +118,6 @@ function removeClient(ws) {
       if (nextOwnerId) for (const client of room.clients) send(client, { type: 'owner_changed', ownerId: nextOwnerId });
     }
     if (room.clients.size === 0 && room.resumeTokens.size === 0) {
-      if (room.tickTimer) clearInterval(room.tickTimer);
-      room.tickTimer = null;
       room.game.stop();
       rooms.delete(room.id);
       return;
@@ -256,21 +270,9 @@ wss.on('connection', ws => {
       const matchId = room.game.startMatch(ws.clientId, msg.settings || {});
       if (!matchId) return send(ws, { type:'error', message:'Не удалось запустить матч' });
       for (const client of room.clients) client.lastEventAck = 0;
-      if (room.tickTimer) clearInterval(room.tickTimer);
-      room.tickTimer = setInterval(() => {
-        if (!rooms.has(room.id) || !room.game || !room.game.runtime) return;
-        const result = room.game.advance(performance.now());
-        if (result.snapshot) {
-          broadcastSnapshot(room, result.snapshot);
-          if (result.snapshot.state && result.snapshot.state.finished) {
-            clearInterval(room.tickTimer);
-            room.tickTimer = null;
-          }
-        }
-      }, 8);
-      room.tickTimer.unref();
       const initial = room.game.snapshot(performance.now());
       broadcastSnapshot(room, initial);
+      ensureSimulationLoop();
     } else if (msg.type === 'leave') {
       ws.intentionalLeave = true;
       for (const [token, reservation] of room.resumeTokens || []) {
