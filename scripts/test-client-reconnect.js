@@ -32,7 +32,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     location: { protocol: 'https:', host: 'arena.test' },
     window: {}, WebSocket: FakeWebSocket,
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
-    setTimeout, clearTimeout, Date, Math, Promise, Map, Set, Error,
+    setTimeout, clearTimeout, setInterval, clearInterval, performance: { now: () => Date.now() }, Date, Math, Promise, Map, Set, Error,
     say: message => messages.push(message)
   };
   const makePeerRooms = vm.runInNewContext(source + '\nmakePeerRooms;', context);
@@ -43,6 +43,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   first.emit('message', { data: JSON.stringify({ type: 'welcome', id: 'fighter-1', authoritative: true,
     resumeToken: 'a'.repeat(64), peers: [], lastInputSeq: 4, inputCounters: { q: 2, e: 1, jump: 3 } }) });
   const room = await roomPromise;
+  const firstPing = first.sent.find(message => message.type === 'latency_ping');
+  assert.ok(firstPing, 'client starts an application RTT probe after welcome');
+  first.emit('message', { data: JSON.stringify({ type: 'latency_pong', id: firstPing.id }) });
+  assert.equal(room.networkStats().rttMs, 0, 'client records the RTT sample for its matching probe');
   first.emit('message', { data: JSON.stringify({ type: 'server_state', snapshot: { tick: 10, state: { matchId: 'match-1' } } }) });
   assert.equal(room.latestState().tick, 10, 'latest server snapshot is exposed to the game loop');
   let status = [];
