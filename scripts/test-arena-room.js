@@ -42,6 +42,12 @@ assert.ok(advanced.snapshot);
 assert.equal(advanced.snapshot.state.matchId, matchId);
 assert.equal(advanced.snapshot.players.length, 2);
 
+room.match.finished = true;
+const nextMatchId = room.startMatch('owner', { mode: 'time', bots: [] });
+assert.ok(nextMatchId && nextMatchId !== matchId,
+  'room owner can restart after the previous match has finished');
+assert.equal(room.runtime.players.size, 2);
+
 assert.equal(room.removePlayer('owner'), true);
 assert.equal(room.ownerId, 'guest', 'ownership transfers without making a player the simulation host');
 assert.ok(room.runtime, 'match runtime survives the original owner disconnecting');
