@@ -19,7 +19,7 @@ function startBasicAttack(fighter, aim, state) {
       fighter.leap || fighter.dash) return false;
   if (fighter.kind === 'exp' && (fighter.surge > 0 || fighter.overheat > 0)) return false;
 
-  if (fighter.kind !== 'exp' && fighter.kind !== 'sin') return false;
+  if (!['root2','sq','exp','sin'].includes(fighter.kind)) return false;
   void aim;
   fighter.cd = fighter.d.rate * (fighter.boost > 0 ? 0.6 : 1);
 
