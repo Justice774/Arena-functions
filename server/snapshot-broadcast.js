@@ -49,7 +49,7 @@ function broadcastSnapshot(room, snapshot, options = {}) {
       }
       if (measure) serializationMs += performance.now() - serializeStartedAt;
       serializationCount++;
-      serializedBytes += Buffer.byteLength(message);
+      if (measure) serializedBytes += Buffer.byteLength(message);
       messagesByAck.set(cacheKey, message);
     }
     const sendStartedAt = measure ? performance.now() : 0;
