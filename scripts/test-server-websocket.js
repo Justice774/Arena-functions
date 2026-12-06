@@ -207,6 +207,30 @@ async function connect(port) {
     assert.ok(resumedInput.snapshot.tick > resumedState.snapshot.tick,
       'resumed player can control the original fighter');
 
+    // Resume credentials are single-use and rotate after every successful recovery.
+    assert.match(restoredInfo.resumeToken, /^[a-f0-9]{64}$/,
+      'successful resume issues a fresh 256-bit token');
+    const replaySocket = await connect(port); sockets.push(replaySocket);
+    const replayError = waitFor(replaySocket, m => m.type === 'error');
+    send(replaySocket, { type: 'join', room, role: 'client', authoritative: true,
+      resumeToken: dropped.resumeToken });
+    assert.match((await replayError).message, /недействителен|истекло/,
+      'the consumed pre-resume token cannot be replayed');
+
+    // A second disconnect must be recoverable only with the newly rotated token.
+    restored.close();
+    await delay(60);
+    const restoredAgain = await connect(port); sockets.push(restoredAgain);
+    const restoredAgainWelcome = waitFor(restoredAgain, m => m.type === 'welcome');
+    send(restoredAgain, { type: 'join', room, role: 'client', authoritative: true,
+      resumeToken: restoredInfo.resumeToken });
+    const restoredAgainInfo = await restoredAgainWelcome;
+    assert.equal(restoredAgainInfo.resumed, true);
+    assert.equal(restoredAgainInfo.id, dropped.id,
+      'rotated token recovers the same fighter after a second disconnect');
+    assert.equal(restoredAgainInfo.lastInputSeq, 2,
+      'the acknowledged input sequence survives repeated reconnects');
+
     // Explicitly leaving invalidates the session; an expired reservation cannot be reclaimed.
     const expiring = extras[1];
     expiring.ws.close();
