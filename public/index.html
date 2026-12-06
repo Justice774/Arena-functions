@@ -706,7 +706,7 @@ function botThink(f,dt){
     if(k==='sin'){if(dist<8) q();if(low) e();}
     if(k==='sq'){if(dist>5&&dist<13) q();if(low&&vis) e();}
     if(k==='inv'){if(low&&dist<7) skillQ(f,{x:f.x-dx,y:f.y,z:f.z-dz});if(low&&vis) e();}
-    if(k==='exp'){if(vis&&dist<10) q();if(f.x_>=3) e();}
+    if(k==='exp'){if(vis&&dist<10) q();if(f.surge<=0&&f.overheat<=0&&(low||dist>5&&dist<9)) e();}
     if(k==='abs'){if(dist<7&&f.hp<f.d.hp*.8) q();if(dist>4&&dist<9&&vis) e();}
     if(k==='tan'){if(dist<11&&vis) q();if(dist<12) e();}
   }
