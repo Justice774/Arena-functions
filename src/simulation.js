@@ -302,7 +302,15 @@ class MatchRoom {
           const dy = target.y + 0.4 - ring.y;
           const dx = target.x - ring.x, dz = target.z - ring.z;
           const delta = Math.atan2(Math.sin(Math.atan2(dx, dz) - ring.angle), Math.cos(Math.atan2(dx, dz) - ring.angle));
-          if (Math.abs(distance - radius) < 0.7 && dy > -0.8 && dy < 0.8 && Math.abs(delta) <= (ring.arc || Math.PI)) {
+          let occluded = false;
+          const steps = Math.ceil(distance / 0.25);
+          for (let step = 1; step < steps; step++) {
+            const t = step / steps;
+            const x = ring.x + dx * t, y = ring.y + (target.y + 0.4 - ring.y) * t, z = ring.z + dz * t;
+            if (solidAt(x, y, z, ring.owner, this.blocks, this.walls)) { occluded = true; break; }
+          }
+          if (Math.abs(distance - radius) < 0.7 && dy > -0.8 && dy < 0.8 &&
+              Math.abs(delta) <= (ring.arc || Math.PI) && !occluded) {
             ring.hit.push(target.id);
             this.applyDamage({ attackerId: ring.owner, targetId: target.id, amount: 14 });
             this.events.push({ tick: this.tick, type: 'ring_hit', ringId: ring.id, attackerId: ring.owner, targetId: target.id });
