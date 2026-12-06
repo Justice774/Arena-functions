@@ -25,7 +25,7 @@ if (start < 0 || end <= start) throw new Error('Could not isolate arena geometry
 const sandbox = { blocks: [], walls: [] };
 vm.runInNewContext(
   gameScript.slice(start, end) +
-  '\nglobalThis.__wallGeometry = { blocked, solidAt, wallBlocksSegment };',
+  '\nglobalThis.__wallGeometry = { blocked, solidAt, wallBlocksSegment, solidBlocksSegment };',
   sandbox,
   { filename: 'public/index.html:wall-geometry' }
 );
@@ -48,6 +48,11 @@ assert.equal(geometry.blocked(0, 0, 5), false, 'fighters above the wall are not 
 assert.equal(geometry.solidAt(0, 1, 0, owner), false, 'projectiles below a raised wall can pass underneath');
 assert.equal(geometry.solidAt(0, 3, 0, owner), true, 'projectiles crossing the wall height are blocked');
 assert.equal(geometry.solidAt(0, 5, 0, owner), false, 'projectiles above the wall are not blocked');
+assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:0},{x:2,y:0,z:0}),true,'field damage is blocked by walls');
+sandbox.walls=[];
+sandbox.blocks=[{x0:-.5,x1:.5,z0:-1,z1:1,h:2}];
+assert.equal(geometry.solidBlocksSegment({x:-2,y:0,z:0},{x:2,y:0,z:0}),true,'field damage is blocked by arena cover');
+assert.equal(geometry.solidBlocksSegment({x:-2,y:3,z:0},{x:2,y:3,z:0}),false,'effects above cover height are not blocked');
 
 console.log('PASS: syntax for ' + scripts.length + ' inline scripts');
 console.log('PASS: absolute 1/x wall ownership and vertical-span geometry');
@@ -78,4 +83,8 @@ assert.match(html, /e\.type==='field'/);
 assert.match(html, /e\.type==='whip'/);
 assert.match(html, /e\.type==='ring'/);
 assert.match(html, /new THREE\.RingGeometry\(1,1\.14/);
+assert.match(html, /type:'ring',m,t:-i\\*\\.3,owner:f,x:f\\.x,y:f\\.y,z:f\\.z/);
+assert.match(html, /function solidBlocksSegment/);
+assert.match(html, /solidBlocksSegment\(from,to\)/);
+console.log('PASS: blue wave origin and red field obstruction checks');
 console.log('PASS: red sprout, growth field, surge and blue precision tuning');
