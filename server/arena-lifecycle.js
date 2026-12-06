@@ -96,7 +96,7 @@ function createFighterState(options = {}) {
   return {
     id: String(options.id || ''),
     kind: String(options.kind || ''),
-    team: finite(options.team),
+    team: Number.isFinite(options.team) ? options.team : null,
     bot: options.bot === true,
     d: descriptor,
     maxHp, hp: maxHp, alive: true, dead: 0,
@@ -142,7 +142,8 @@ function applyDamage(target, amount, source, options = {}) {
   if (!target || !target.alive || target.shield > 0 || !Number.isFinite(amount) || amount <= 0) {
     return { applied: false, reason: 'protected' };
   }
-  if (source && source !== target && source.team != null && target.team != null && source.team === target.team) {
+  if (source === target) return { applied: false, reason: 'self_hit' };
+  if (source && source.team != null && target.team != null && source.team === target.team) {
     return { applied: false, reason: 'friendly_fire' };
   }
   if (typeof options.canHit === 'function' && !options.canHit(source, target)) {
@@ -159,8 +160,13 @@ function applyDamage(target, amount, source, options = {}) {
   let damage = amount * (source && source.d ? finite(source.d.m, 1) : 1);
   if (target.guard > 0) damage *= 0.35;
   if (source && source.bot) {
-    const scale = options.botDamageScale;
-    damage *= Array.isArray(scale) ? finite(scale[options.difficulty || 0], 1) : 1;
+    const scale = Array.isArray(options.botDamageScale)
+      ? options.botDamageScale : [0.55, 0.75, 1];
+    const difficulty = clamp(Math.floor(finite(options.difficulty, 1)), 0, 2);
+    damage *= finite(scale[difficulty], 1);
+  }
+  if (!Number.isFinite(damage) || damage <= 0) {
+    return { applied: false, reason: 'invalid_damage' };
   }
   target.hp -= damage;
   if (target.hp > 0) return { applied: true, damage, killed: false };
