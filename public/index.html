@@ -1397,7 +1397,7 @@ function hostStart(){
     const bots=Array.from({length:nbots},(_,i)=>({kind:pool[i%pool.length],name:`Бот ${i+1}`}));
     startMatch(()=>{player=addFighter(chosen,myNick(),false);});
     coop=together;
-    net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.matchId=null;net.lastSnapshotTick=-1;net.pendingJump=false;net.inputSent=0;
+    net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.matchId=null;net.lastSnapshotTick=-1;net.lastAckSeq=-1;net.pendingJump=false;net.inputSent=0;
     net.room.startMatch({mode:$('mode').value,difficulty:+$('diff').value,coop:together,bots})
       .catch(error=>say(error.message||'Не удалось запустить матч'));
     say('Сервер запускает матч…');
@@ -1543,6 +1543,10 @@ function serverStep(dt){
   const selfId=net.room.peers().find(p=>p.sameTab)?.peer;
   const newSnapshot=snapshot.tick!==net.lastSnapshotTick;
   if(newSnapshot) net.lastSnapshotTick=snapshot.tick;
+  const ownSnapshot=(snapshot.players||[]).find(p=>p.id===selfId);
+  if(newSnapshot&&Number.isSafeInteger(ownSnapshot?.lastInputSeq)){
+    net.lastAckSeq=Math.max(net.lastAckSeq??-1,ownSnapshot.lastInputSeq);
+  }
   if(g.matchId&&net.matchId!==g.matchId){
     net.matchId=g.matchId;net.count={q:0,e:0,j:0};net.seq=0;net.eventSeq=0;net.lastSnapshotTick=-1;net.pendingJump=false;net.inputSent=0;
     startMatch(()=>{
@@ -1567,10 +1571,12 @@ function serverStep(dt){
     const correctionDistance=Math.hypot(x-f.x,z-f.z);
     if(!f.placed||correctionDistance>4){f.x=x;f.y=y;f.z=z;f.placed=true;}
     else if(f===player&&newSnapshot){
-      if(v.specialMove){f.x=x;f.y=y;f.z=z;}
-      else {f.x+=(x-f.x)*.12;f.y+=(y-f.y)*.12;f.z+=(z-f.z)*.12;}
+      if(v.specialMove){f.x=x;f.y=y;f.z=z;f.vy=num(v.vy);}
+      else if(net.seq<=(net.lastAckSeq??-1)){
+        f.x+=(x-f.x)*.12;f.y+=(y-f.y)*.12;f.z+=(z-f.z)*.12;
+        f.vy=num(v.vy);
+      }
     }
-    if(f===player&&newSnapshot) f.vy=num(v.vy);
     Object.assign(f,{
       tx:x,ty:y,tz:z,tface:face,serverSpecialMove:!!v.specialMove,hp:num(v.hp),alive:!!v.alive,kills:num(v.kills),
       deaths:num(v.deaths),dead:num(v.dead),cd:num(v.cd),cdq:num(v.cdq),cde:num(v.cde),
