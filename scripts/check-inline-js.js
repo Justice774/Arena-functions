@@ -111,5 +111,6 @@ assert.match(html, /new THREE\.RingGeometry\(1,1\.14/);
 assert.ok(html.includes("effects.push({type:'ring',m,t:-i*.3,owner:f,x:f.x,y:f.y,z:f.z,hit:new Set(),a:f.face,arc});"), 'blue waves must retain their world-space origin');
 assert.match(html, /function solidBlocksSegment/);
 assert.match(html, /if\(from&&solidBlocksSegment\(origin\|\|from,t\)\) return false/);
+assert.equal((html.match(/\\.hp-=/g)||[]).length,1,'all health loss must pass through the central damage handler');
 console.log('PASS: blue wave origin and centralized wall/cover damage blocking');
 console.log('PASS: red sprout, growth field, surge and blue precision tuning');
