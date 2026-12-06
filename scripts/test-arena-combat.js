@@ -158,4 +158,53 @@ const squareEState = createMatchState({ fighters: [squareE], arena: openArena })
 runTicks(squareEState, 1, () => new Map([['square-e', { e: true }]]));
 assert.equal(squareE.guard, 2.5, 'square E applies the damage-reduction guard');
 
-console.log('PASS: server red/blue and root2/square attacks and abilities');
+
+const inverse = createFighterState({ id: 'inverse', kind: 'inv', team: 1, descriptor });
+inverse.x = -7; inverse.z = -8;
+const inverseState = createMatchState({ fighters: [inverse], arena: openArena });
+runTicks(inverseState, 1, () => new Map([['inverse', {
+  q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
+}]]));
+assert.ok(inverse.z > -4 && inverse.z < -2.5,
+  'inverse Q teleports to the last reachable point along aim');
+
+const wallCaster = createFighterState({ id: 'wall-caster', kind: 'inv', team: 1, descriptor });
+wallCaster.x = -7; wallCaster.z = -8; wallCaster.face = 0;
+const wallCastState = createMatchState({ fighters: [wallCaster], arena: openArena });
+runTicks(wallCastState, 1, () => new Map([['wall-caster', { e: true }]]));
+assert.equal(wallCastState.arena.walls.length, 1, 'inverse E creates a server-owned temporary wall');
+assert.equal(wallCastState.arena.geometry.blocked(-7, -5.6, 0), true,
+  'new wall immediately participates in server collision geometry');
+runTicks(wallCastState, 250);
+assert.equal(wallCastState.arena.walls.length, 0, 'temporary wall expires after its lifetime');
+
+const absolute = createFighterState({ id: 'absolute', kind: 'abs', team: 1, descriptor });
+const absorbState = createMatchState({ fighters: [absolute], arena: openArena });
+runTicks(absorbState, 1, () => new Map([['absolute', { q: true }]]));
+assert.equal(absolute.absorb, 1.5, 'absolute Q enables damage-to-healing conversion');
+
+const dasher = createFighterState({ id: 'dasher', kind: 'abs', team: 1, descriptor });
+const dashTarget = createFighterState({ id: 'dash-target', kind: 'exp', team: 2, descriptor });
+dasher.x = -7; dasher.z = -8; dasher.face = 0;
+dashTarget.x = -7; dashTarget.z = -6.5; dashTarget.shield = 0;
+const dashState = createMatchState({ fighters: [dasher, dashTarget], arena: openArena });
+runTicks(dashState, 1, () => new Map([['dasher', { e: true }]]));
+assert.ok(dasher.dash, 'absolute E starts the server dash');
+assert.ok(dashTarget.hp < dashTarget.maxHp, 'absolute dash damages nearby enemies server-side');
+
+const tangent = createFighterState({ id: 'tangent', kind: 'tan', team: 1, descriptor });
+const pillarTarget = createFighterState({ id: 'pillar-target', kind: 'sin', team: 2, descriptor });
+tangent.x = -7; tangent.z = -8; tangent.face = 0;
+pillarTarget.x = -7; pillarTarget.z = -5.3; pillarTarget.shield = 0;
+const pillarState = createMatchState({ fighters: [tangent, pillarTarget], arena: openArena });
+runTicks(pillarState, 1, () => new Map([['tangent', { q: true }]]));
+assert.ok(pillarState.effects.length > 0, 'tangent Q creates delayed server pillar zones');
+runTicks(pillarState, 60);
+assert.ok(pillarTarget.hp < pillarTarget.maxHp, 'tangent Q pillars damage targets server-side');
+
+const tangentE = createFighterState({ id: 'tangent-e', kind: 'tan', team: 1, descriptor });
+const tangentEState = createMatchState({ fighters: [tangentE], arena: openArena });
+runTicks(tangentEState, 1, () => new Map([['tangent-e', { e: true }]]));
+assert.equal(tangentE.echo, 4, 'tangent E enables the echo status');
+
+console.log('PASS: server combat for red, blue, root2, square, inverse, absolute and tangent abilities');
