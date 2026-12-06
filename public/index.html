@@ -1307,8 +1307,11 @@ function makePeerRooms(){
         },
         sendInput(input){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
+          // Inputs are replaceable: while the socket is congested, keep sampling locally
+          // and send the newest controls once the queue drains instead of replaying stale movement.
+          if(serverMode&&ws.bufferedAmount>2048)return Promise.resolve(false);
           const packet=serverMode?{...input,seq:Number.isSafeInteger(input.seq)?input.seq:0}:input;
-          ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve();
+          ws.send(JSON.stringify({type:'input',input:packet}));return Promise.resolve(true);
         },
         sendState(state){
           if(closed||ws.readyState!==WebSocket.OPEN)return Promise.reject(new Error('Соединение закрыто'));
