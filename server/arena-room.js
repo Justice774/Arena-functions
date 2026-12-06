@@ -108,7 +108,8 @@ class ArenaRoom {
       timeLimit: Number.isFinite(settings.timeLimit) ? settings.timeLimit : 300,
       goal: Number.isFinite(settings.goal) ? settings.goal : 7,
       difficulty: settings.difficulty,
-      coop
+      coop,
+      random: typeof settings.random === 'function' ? settings.random : undefined
     });
     for (const fighter of fighters) fighter.difficulty = this.match.difficulty;
     this.runtime = new AuthoritativeRoom({
