@@ -116,7 +116,12 @@ function thinkBot(fighter, fighters, context, difficulty, dt, random = Math.rand
       const score = raw + (geometry.sees(fighter, other) ? 0 : 8);
       if (score < best) { best = score; target = other; }
     }
+    const previousTargetId = ai.targetId;
     ai.targetId = target ? target.id : null;
+    if (ai.targetId !== previousTargetId) {
+      ai.path = null;
+      ai.nav = 0;
+    }
     // Target selection is tactical, not a per-frame operation. Keep the
     // current target for 120 ms, while refreshing its line of sight below.
     ai.targetScan = 0.12;
