@@ -1236,7 +1236,7 @@ function frame(now){
         '\nupdate '+avg(perfUpdateSum)+' ms'+
         '\ndraw '+avg(perfDrawSum)+' ms'+
         '\nrender '+avg(perfRenderSum)+' ms'+
-        '\nnet '+(net&&net.serverMode?(()=>{const n=net.room.networkStats();return 'RTT '+(n.rttMs===null?'—':n.rttMs+'ms')+' / net jitter '+n.jitterMs+'ms / interp '+Math.round(net.interpolationDelay||100)+'ms';})():'—')+
+        '\nnet '+(net&&net.serverMode?(()=>{const n=net.room.networkStats();return 'RTT '+(n.rttMs===null?'—':n.rttMs+'ms')+' / net jitter '+n.jitterMs+'ms / interp '+Math.round(net.interpolationDelay||100)+'ms / WS '+n.bufferedBytes+'B / skipped '+n.inputBackpressureDrops;})():'—')+
         '\nfighters '+fighters.length+'  effects '+effects.length;
       perfWindow=end;perfFrames=0;perfFrameSum=perfUpdateSum=perfDrawSum=perfRenderSum=0;
     }
