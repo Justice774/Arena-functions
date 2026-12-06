@@ -1367,7 +1367,7 @@ function leaveTeam(message){
 }
 function lobbyTick(){
   if(!net) return;
-  if(net.serverMode) net.isOwner=net.room.isOwner();
+  if(net.serverMode){net.isOwner=net.room.isOwner();$('coopLabel').hidden=$('settings').hidden=!net.isOwner;}
   const list=others();
   const rows=[`${myNick()} (ты) — ${KINDS[chosen].name}`,...list.map(p=>`${clean(p.presence.nick)||'Игрок'}${p.presence.host===true?' ★':''} — ${KINDS[kindOf(p.presence.kind)].name}`)];
   $('players').replaceChildren(...rows.map(t=>{const d=document.createElement('div');d.textContent=t;return d;}));
