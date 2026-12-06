@@ -132,19 +132,32 @@ async function connect(port) {
     const guestFighter = first.snapshot.state.fighters.find(f => f.clientId === g.id);
     assert.ok(guestFighter, 'snapshot maps a player connection to its server fighter');
     send(guest, { type: 'input', input: {
-      seq: 1, mx: 0, mz: 0, aiming: true, fire: false,
+      seq: 1, eventAck: 0, mx: 0, mz: 0, aiming: true, fire: true,
       aim: { x: guestFighter.x + 10, y: guestFighter.y, z: guestFighter.z },
       q: 0, e: 0, jump: 0
     } });
     const inputApplied = await waitFor(guest, m => m.type === 'server_state' &&
       m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
-      m.snapshot.tick > first.snapshot.tick);
+      m.snapshot.tick > first.snapshot.tick &&
+      m.snapshot.state.events.some(event => event.fighterId === g.id));
     const updatedGuest = inputApplied.snapshot.state.fighters.find(f => f.clientId === g.id);
     assert.ok(Math.abs(Math.atan2(Math.sin(updatedGuest.face - Math.PI / 2),
       Math.cos(updatedGuest.face - Math.PI / 2))) < 0.1,
       'server applies the participant input to its own fighter state');
     assert.equal(inputApplied.snapshot.players.find(p => p.id === g.id).lastInputSeq, 1,
       'WebSocket snapshot acknowledges the guest input sequence');
+    const firedEvent = inputApplied.snapshot.state.events.find(event => event.fighterId === g.id);
+    assert.ok(firedEvent && firedEvent.seq > 0, 'server combat event reaches the guest');
+    send(guest, { type: 'input', input: {
+      seq: 2, eventAck: firedEvent.seq, mx: 0, mz: 0, aiming: false, fire: false,
+      q: 0, e: 0, jump: 0
+    } });
+    const acknowledgedEvents = await waitFor(guest, m => m.type === 'server_state' &&
+      m.snapshot && m.snapshot.state && m.snapshot.state.matchId === matchId &&
+      m.snapshot.tick > inputApplied.snapshot.tick &&
+      m.snapshot.players.find(p => p.id === g.id).lastInputSeq === 2);
+    assert.ok(!acknowledgedEvents.snapshot.state.events.some(event => event.seq <= firedEvent.seq),
+      'server stops replaying combat events after the guest acknowledges them');
 
     // A client-supplied world snapshot is ignored; the server keeps ticking its own state.
     send(host, { type: 'state', state: { forged: true, fighters: [], tick: 999999 } });
