@@ -578,7 +578,6 @@ function skillQ(f,aim){
     const p=reach(f,aim,11);
     burst(f.x,f.y+1,f.z,f.d.color,1.5);f.x=p.x;f.y=p.y;f.z=p.z;f.vy=0;burst(f.x,f.y+1,f.z,f.d.color,1.5);
   }
-  if(k==='exp') infect(f);
   if(k==='abs') f.absorb=1.5;
   if(k==='tan') {const once=new Set();for(const s of [-.4,0,.4]) pillars(f,f.face+s,.5,once);}
 }
