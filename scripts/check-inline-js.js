@@ -1,14 +1,52 @@
 'use strict';
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('public/index.html', 'utf8');
 const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-  .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs));
+  .filter(([, attrs]) => !/\bsrc\s*=/.test(attrs))
+  .map(([, , code]) => code);
 
 if (scripts.length === 0) throw new Error('No inline scripts found in public/index.html');
 
 for (let i = 0; i < scripts.length; i++) {
-  new vm.Script(scripts[i][2], { filename: 'public/index.html:inline-script-' + (i + 1) });
+  new vm.Script(scripts[i], { filename: 'public/index.html:inline-script-' + (i + 1) });
 }
-console.log('Syntax OK: ' + scripts.length + ' inline scripts in public/index.html');
+
+const gameScript = scripts.find(code => code.includes('function groundAt(') && code.includes('function makeBody('));
+if (!gameScript) throw new Error('Could not locate arena geometry helpers');
+
+const start = gameScript.indexOf('function groundAt(');
+const end = gameScript.indexOf('function makeBody(');
+if (start < 0 || end <= start) throw new Error('Could not isolate arena geometry helpers');
+
+const sandbox = { blocks: [], walls: [] };
+vm.runInNewContext(
+  gameScript.slice(start, end) +
+  '\nglobalThis.__wallGeometry = { blocked, solidAt, wallBlocksSegment };',
+  sandbox,
+  { filename: 'public/index.html:wall-geometry' }
+);
+const geometry = sandbox.__wallGeometry;
+const owner = {};
+sandbox.walls.push({ owner, x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 0, h: 2.6 });
+
+assert.equal(geometry.solidAt(0, 1, 0, owner), true, 'wall owner projectiles must be blocked');
+assert.equal(geometry.solidAt(0, 1, 0, {}), true, 'enemy projectiles must be blocked');
+assert.equal(
+  geometry.wallBlocksSegment({ x: -2, y: 0, z: 0 }, { x: 2, y: 0, z: 0 }),
+  true,
+  'damage paths through the wall must be blocked'
+);
+
+sandbox.walls = [{ x: 0, z: 0, nx: 1, nz: 0, half: 3, baseY: 2.4, h: 5 }];
+assert.equal(geometry.blocked(0, 0, 0), false, 'fighters below a raised wall can pass underneath');
+assert.equal(geometry.blocked(0, 0, 2.4), true, 'fighters on the wall platform are blocked');
+assert.equal(geometry.blocked(0, 0, 5), false, 'fighters above the wall are not blocked');
+assert.equal(geometry.solidAt(0, 1, 0, owner), false, 'projectiles below a raised wall can pass underneath');
+assert.equal(geometry.solidAt(0, 3, 0, owner), true, 'projectiles crossing the wall height are blocked');
+assert.equal(geometry.solidAt(0, 5, 0, owner), false, 'projectiles above the wall are not blocked');
+
+console.log('PASS: syntax for ' + scripts.length + ' inline scripts');
+console.log('PASS: absolute 1/x wall ownership and vertical-span geometry');
