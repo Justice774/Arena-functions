@@ -55,6 +55,38 @@ assert.ok(stale.droppedMs > 0, 'excess backlog is dropped rather than causing an
 assert.equal(ticks.at(-1).input.mx, 0, 'stale client input becomes neutral');
 assert.equal(ticks.at(-1).input.fire, false, 'stale input cannot leave firing stuck on');
 
+const rateLimited = new AuthoritativeRoom({
+  roomId: 'arena-rate',
+  inputRatePerSecond: 90,
+  inputBurst: 120,
+  initialState: {},
+  simulateTick() {}
+});
+assert.equal(rateLimited.addPlayer('p'), true);
+for (let seq = 1; seq <= 120; seq++) {
+  assert.equal(rateLimited.submitInput('p', { seq, mx: 0.5 }, 0), true,
+    'the configured input burst is accepted');
+}
+for (let seq = 121; seq <= 150; seq++) {
+  assert.equal(rateLimited.submitInput('p', { seq, mx: 0.5 }, 0), false,
+    'packets beyond the burst budget are dropped');
+}
+assert.equal(rateLimited.players.get('p').lastSeq, 120,
+  'rate-limited packets do not advance the acknowledged sequence');
+for (let seq = 151; seq <= 160; seq++) {
+  const accepted = rateLimited.submitInput('p', { seq, mx: 0.5 }, 100);
+  assert.equal(accepted, seq <= 159,
+    'the token bucket replenishes at the configured per-second rate');
+}
+assert.equal(rateLimited.players.get('p').lastSeq, 159,
+  'only packets with available rate-limit tokens are acknowledged');
+for (let seq = 160; seq <= 189; seq++) {
+  assert.equal(rateLimited.submitInput('p', { seq, mx: 0.5 }, 1100), true,
+    'the input budget recovers after the burst ends');
+}
+assert.equal(rateLimited.players.get('p').lastSeq, 189);
+rateLimited.stop();
+
 const staleEdgeResults = [];
 const staleEdges = new AuthoritativeRoom({
   roomId: 'arena-stale',
@@ -80,4 +112,4 @@ room.stop();
 assert.equal(room.advance(1000).steps, 0, 'stopped rooms never continue simulating');
 assert.equal(room.addPlayer('late'), false, 'stopped rooms reject new players');
 
-console.log('PASS: authoritative room fixed-step simulation, bounded catch-up, input validation, stale-input neutralization, and 10-player capacity');
+console.log('PASS: authoritative room fixed-step simulation, bounded catch-up, input validation, per-player packet rate limiting, stale-input neutralization, and 10-player capacity');
