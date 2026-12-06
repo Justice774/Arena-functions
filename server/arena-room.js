@@ -104,6 +104,7 @@ class ArenaRoom {
       difficulty: settings.difficulty,
       coop
     });
+    for (const fighter of fighters) fighter.difficulty = this.match.difficulty;
     this.runtime = new AuthoritativeRoom({
       roomId: this.id, tickRate: 60, snapshotRate: 20,
       maxPlayers: MAX_ROOM_PLAYERS, initialState: this.match,
