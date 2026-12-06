@@ -89,3 +89,7 @@ This is the fixed-step simulation foundation used by the new server-authoritativ
 ## Slow-client snapshot recovery
 
 Snapshot broadcasting is isolated in `server/snapshot-broadcast.js`. A socket whose outbound buffer exceeds 256 KiB skips replaceable snapshots instead of accumulating obsolete world states. When its queue drains, the next full snapshot restores the current world; per-client combat-event acknowledgements are still applied. `scripts/test-snapshot-broadcast.js` verifies that a slow consumer is skipped, healthy peers continue receiving updates, and the recovered socket receives the newest tick and state rather than a stale backlog. This tests the application-level backpressure policy with deterministic fake sockets; real network congestion still requires an end-to-end deployment test.
+
+## Shared room simulation cadence
+
+The process uses one 8 ms scheduler rather than one timer per match. Each frame captures one monotonic timestamp and advances every active authoritative room once, then broadcasts each room's snapshot independently. Finished matches and legacy relay rooms are skipped. This reduces timer count and per-room cadence drift; it does not parallelize CPU work or guarantee that a computationally expensive room cannot consume event-loop time. Worker-thread isolation remains a separate scaling step if measured tick cost requires it.
