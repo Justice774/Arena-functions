@@ -28,11 +28,16 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const source = html.slice(start, end);
   const storage = new Map();
   const messages = [];
+  let fakeNow = 1000, intervalId = 0;
+  const intervalCallbacks = new Map();
   const context = {
     location: { protocol: 'https:', host: 'arena.test' },
     window: {}, WebSocket: FakeWebSocket,
     localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
-    setTimeout, clearTimeout, setInterval, clearInterval, performance: { now: () => Date.now() }, Date, Math, Promise, Map, Set, Error,
+    setTimeout, clearTimeout,
+    setInterval: fn => { const id = ++intervalId; intervalCallbacks.set(id, fn); return id; },
+    clearInterval: id => intervalCallbacks.delete(id),
+    performance: { now: () => fakeNow }, Date, Math, Promise, Map, Set, Error,
     say: message => messages.push(message)
   };
   const makePeerRooms = vm.runInNewContext(source + '\nmakePeerRooms;', context);
@@ -45,8 +50,19 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const room = await roomPromise;
   const firstPing = first.sent.find(message => message.type === 'latency_ping');
   assert.ok(firstPing, 'client starts an application RTT probe after welcome');
+  fakeNow = 1035;
   first.emit('message', { data: JSON.stringify({ type: 'latency_pong', id: firstPing.id }) });
-  assert.equal(room.networkStats().rttMs, 0, 'client records the RTT sample for its matching probe');
+  assert.equal(room.networkStats().rttMs, 35, 'client records the RTT sample for its matching probe');
+  first.emit('message', { data: JSON.stringify({ type: 'latency_pong', id: firstPing.id + 999 }) });
+  assert.equal(room.networkStats().rttMs, 35, 'unmatched pong cannot corrupt RTT');
+  fakeNow = 1100;
+  [...intervalCallbacks.values()][0]();
+  const secondPing = first.sent.filter(message => message.type === 'latency_ping')[1];
+  assert.ok(secondPing, 'client periodically sends another RTT probe');
+  fakeNow = 1150;
+  first.emit('message', { data: JSON.stringify({ type: 'latency_pong', id: secondPing.id }) });
+  assert.equal(room.networkStats().rttMs, 39, 'RTT uses a smoothed moving average');
+  assert.equal(room.networkStats().jitterMs, 4, 'RTT jitter tracks variation between samples');
   first.emit('message', { data: JSON.stringify({ type: 'server_state', snapshot: { tick: 10, state: { matchId: 'match-1' } } }) });
   assert.equal(room.latestState().tick, 10, 'latest server snapshot is exposed to the game loop');
   let status = [];
