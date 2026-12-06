@@ -9,13 +9,30 @@ const mid = i => i - 24 + 0.5;
 
 function createBotContext(arena) {
   const floor = new Float32Array(NAV * NAV);
+  const navHeights = new Float32Array(NAV * NAV);
   for (let j = 0; j < NAV; j++) {
     for (let i = 0; i < NAV; i++) {
-      floor[j * NAV + i] = arena.geometry.groundAt(mid(i), mid(j), 0.55, 99);
+      const index = j * NAV + i;
+      const ground = arena.geometry.groundAt(mid(i), mid(j), 0.55, 99);
+      floor[index] = ground;
+      let height = ground;
+      // Arena geometry is static during a match. Resolve wall obstruction once
+      // here instead of scanning every wall for every cell on every A* search.
+      for (const wall of arena.walls) {
+        const baseY = Number.isFinite(wall.baseY) ? wall.baseY : Math.max(0, wall.h - 2.6);
+        const dx = mid(i) - wall.x, dz = mid(j) - wall.z;
+        if (ground < wall.h && ground + 1.9 > baseY &&
+            Math.abs(dx * wall.nx + dz * wall.nz) < 0.8 &&
+            Math.abs(-dx * wall.nz + dz * wall.nx) < wall.half + 0.55) {
+          height = 99;
+          break;
+        }
+      }
+      navHeights[index] = height;
     }
   }
   return {
-    arena, floor,
+    arena, floor, navHeights,
     heights: new Float32Array(NAV * NAV),
     from: new Int32Array(NAV * NAV),
     queue: new Int32Array(NAV * NAV)
@@ -30,15 +47,7 @@ function ensureAI(fighter) {
 }
 
 function navHeight(context, x, z) {
-  const floor = context.floor[cellOf(z) * NAV + cellOf(x)];
-  for (const wall of context.arena.walls) {
-    const baseY = Number.isFinite(wall.baseY) ? wall.baseY : Math.max(0, wall.h - 2.6);
-    const dx = x - wall.x, dz = z - wall.z;
-    const overlaps = floor < wall.h && floor + 1.9 > baseY;
-    if (overlaps && Math.abs(dx * wall.nx + dz * wall.nz) < 0.8 &&
-        Math.abs(-dx * wall.nz + dz * wall.nx) < wall.half + 0.55) return 99;
-  }
-  return floor;
+  return context.navHeights[cellOf(z) * NAV + cellOf(x)];
 }
 
 function findPath(fighter, target, context) {
