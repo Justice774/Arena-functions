@@ -173,7 +173,10 @@ function applyDamage(target, amount, source, options = {}) {
     return { applied: false, reason: 'invalid_damage' };
   }
   target.hp -= damage;
-  if (target.hp > 0) return { applied: true, damage, killed: false };
+  if (target.hp > 0) {
+    if (typeof options.onDamage === 'function') options.onDamage(target, damage, false, source);
+    return { applied: true, damage, killed: false };
+  }
 
   target.hp = 0;
   target.alive = false;
@@ -186,6 +189,7 @@ function applyDamage(target, amount, source, options = {}) {
       : (source.d && Number.isFinite(source.d.hp) ? source.d.hp : Infinity);
     source.hp = Math.min(cap, finite(source.hp) + 30);
   }
+  if (typeof options.onDamage === 'function') options.onDamage(target, damage, true, source);
   return { applied: true, damage, killed: true, killerId: source && source.id || null };
 }
 
