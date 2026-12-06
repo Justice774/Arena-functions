@@ -62,12 +62,12 @@
       y >= baseY - EPSILON && y <= topY + EPSILON;
   }
   
-  function segmentBlockedByAnyBarrier(origin, target, barriers, attacker) {
+  // The 1/x barrier is absolute: it blocks every damaging path, including
+  // attacks launched by its owner. Keep the fourth argument for call-site
+  // compatibility, but never use ownership as an occlusion bypass.
+  function segmentBlockedByAnyBarrier(origin, target, barriers, _attacker) {
     if (!Array.isArray(barriers)) return false;
-    return barriers.some(barrier =>
-      barrier && (attacker === undefined || barrier.owner !== attacker) &&
-      segmentBlockedByBarrier(origin, target, barrier)
-    );
+    return barriers.some(barrier => barrier && segmentBlockedByBarrier(origin, target, barrier));
   }
   
   return { segmentBlockedByBarrier, segmentBlockedByAnyBarrier };

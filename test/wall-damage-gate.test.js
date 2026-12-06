@@ -14,7 +14,7 @@ test('browser loads shared geometry before the combat code', () => {
   assert.ok(geometry < combat);
 });
 
-test('the central hurt function fails closed and checks hostile walls', () => {
+test('the central hurt function fails closed and checks every 1/x wall, including owner-created', () => {
   const start = html.indexOf('function hurt(t,amount,from,note){');
   const end = html.indexOf('\nfunction feed(', start);
   assert.notEqual(start, -1);

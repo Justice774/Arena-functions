@@ -87,15 +87,15 @@ test('server damage gate rejects hostile damage crossing a 1/x barrier', () => {
   assert.equal(target.hp, 120);
 });
 
-test('server damage gate lets the 1/x wall owner attack through their own barrier', () => {
+test('server damage gate also blocks the 1/x wall owner own attacks', () => {
   const room = new MatchRoom({ id: 'room-wall-owner' });
   const attacker = room.addPlayer({ id: 'attacker', x: -2, z: 0 });
   const target = room.addPlayer({ id: 'target', x: 2, z: 0 });
   room.start();
   target.shield = 0;
   room.addBarrier({ ownerId: attacker.id, x: 0, z: 0, nx: 1, nz: 0, half: 3 });
-  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), true);
-  assert.equal(target.hp, 107);
+  assert.equal(room.applyDamage({ attackerId: attacker.id, targetId: target.id, amount: 20 }), false);
+  assert.equal(target.hp, 120);
 });
 
 test('server removes barriers after their authoritative lifetime expires', () => {
@@ -396,7 +396,7 @@ test('1/x E creates a server-owned wall aligned to the fighter aim', () => {
   assert.ok(Math.abs(room.walls[0].expiresAt - (4 + STEP_SECONDS)) < 1e-10);
 });
 
-test('server 1/x wall blocks hostile damage but not its owner', () => {
+test('server 1/x wall blocks hostile damage and the wall owner own damage', () => {
   const room = new MatchRoom({ id: 'room-inv-wall-gate' });
   const owner = room.addPlayer({ id: 'owner', kind: 'inv', x: -1, z: 0 });
   const enemy = room.addPlayer({ id: 'enemy', kind: 'root2', x: 2.2, z: 0 });
@@ -421,12 +421,12 @@ test('server 1/x wall blocks hostile damage but not its owner', () => {
     { x: owner.x, y: owner.y + 1, z: owner.z },
     { x: enemy.x, y: enemy.y + 1, z: enemy.z },
     room.walls, owner.id
-  ), false);
+  ), true);
   assert.equal(owner.alive, true);
   assert.equal(enemy.alive, true);
   assert.equal(enemy.shield, 0);
   assert.equal(room.status, 'playing');
-  assert.equal(room.applyDamage({ attackerId: owner.id, targetId: enemy.id, amount: 20 }), true);
+  assert.equal(room.applyDamage({ attackerId: owner.id, targetId: enemy.id, amount: 20 }), false);
 });
 
 test('1/x Q teleports along aim to a reachable safe point', () => {
