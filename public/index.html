@@ -1268,6 +1268,7 @@ function makePeerRooms(){
       const resumeKey='arena.resume.'+roomId;
       let resumeToken=null,lastInputSeq=-1,inputCounters={q:0,e:0,jump:0},resumedSession=false;
       let reconnectTimer=null,reconnectStarted=0,reconnectAttempt=0,connectGeneration=0,initialTimer=null,socketConnectTimer=null,socketWelcomeTimer=null,readySettled=false;
+      let pingTimer=null,pingSeq=0,pingSent=new Map(),rttMs=null,rttJitterMs=0;
       const statusListeners=new Set(),reconnectListeners=new Set();
       try{resumeToken=localStorage.getItem(resumeKey)||null;}catch(e){}
       let resolveReady,rejectReady;
@@ -1275,6 +1276,18 @@ function makePeerRooms(){
       const notifyStatus=status=>{for(const fn of statusListeners){try{fn(status);}catch(e){}}};
       const notifyReconnect=()=>{for(const fn of reconnectListeners){try{fn({lastInputSeq,inputCounters,resumed:resumedSession});}catch(e){}}};
       const clearResume=()=>{try{localStorage.removeItem(resumeKey);}catch(e){}resumeToken=null;};
+      const stopLatencyProbe=()=>{if(pingTimer!==null)clearInterval(pingTimer);pingTimer=null;pingSent.clear();};
+      const startLatencyProbe=socket=>{
+        stopLatencyProbe();
+        const probe=()=>{
+          if(closed||!connected||socket!==ws||socket.readyState!==WebSocket.OPEN)return;
+          const id=++pingSeq,at=performance.now();
+          pingSent.set(id,at);
+          while(pingSent.size>4)pingSent.delete(pingSent.keys().next().value);
+          try{socket.send(JSON.stringify({type:'latency_ping',id}));}catch(e){pingSent.delete(id);}
+        };
+        probe();pingTimer=setInterval(probe,2000);
+      };
       const settleError=message=>{if(readySettled)return;readySettled=true;closed=true;if(initialTimer!==null)clearTimeout(initialTimer);initialTimer=null;rejectReady(new Error(message));if(ws&&(ws.readyState===WebSocket.OPEN||ws.readyState===WebSocket.CONNECTING)){try{ws.close();}catch(e){}}};
       const scheduleReconnect=()=>{
         if(closed||!joined||reconnectTimer!==null)return;
@@ -1302,7 +1315,9 @@ function makePeerRooms(){
         socket.addEventListener('message',ev=>{
           if(generation!==connectGeneration||closed)return;
           let msg;try{msg=JSON.parse(ev.data);}catch(e){return;}
-          if(msg.type==='welcome'){
+          if(msg.type==='latency_pong'&&Number.isSafeInteger(msg.id)){
+            const sentAt=pingSent.get(msg.id);if(sentAt!==undefined){pingSent.delete(msg.id);const sample=Math.max(0,performance.now()-sentAt);if(rttMs===null){rttMs=sample;rttJitterMs=0;}else{rttJitterMs=rttJitterMs*.75+Math.abs(sample-rttMs)*.25;rttMs=rttMs*.75+sample*.25;}}
+          }else if(msg.type==='welcome'){
             if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
             selfId=msg.id;serverMode=msg.authoritative===true;peerList=msg.peers||[];peerView=null;peerIndex.clear();for(const p of peerList)peerIndex.set(p.id,p);
             if(typeof msg.resumeToken==='string'){resumeToken=msg.resumeToken;try{localStorage.setItem(resumeKey,resumeToken);}catch(e){}}
@@ -1311,6 +1326,7 @@ function makePeerRooms(){
             inputCounters=msg.inputCounters&&typeof msg.inputCounters==='object'?msg.inputCounters:{q:0,e:0,jump:0};
             const wasReconnect=reconnecting;
             connected=true;joined=true;if(!readySettled){readySettled=true;if(initialTimer!==null)clearTimeout(initialTimer);initialTimer=null;resolveReady();}reconnecting=false;reconnectAttempt=0;reconnectStarted=0;
+            startLatencyProbe(socket);
             if(wasReconnect&&resumedSession){say('Соединение восстановлено. Продолжаем матч.');notifyStatus('connected');notifyReconnect();}
             else if(wasReconnect){notifyStatus('connected');notifyReconnect();}
             else if(resumedSession)say('Соединение восстановлено: ты вернулся в прежний матч.');
@@ -1326,12 +1342,12 @@ function makePeerRooms(){
             if(reconnecting&&/возврата|истекло|недействителен|комната с таким кодом/i.test(error.message)){
               clearResume();closed=true;connected=false;reconnecting=false;notifyStatus('failed');say('Время восстановления истекло. Нужно заново войти в комнату.');try{socket.close();}catch(e){}
             }else if(connected)say(error.message);
-          }else if(msg.type==='room_closed'){closed=true;connected=false;clearResume();latestState=null;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;notifyStatus('closed');say('Комната закрыта.');try{socket.close();}catch(e){}}
+          }else if(msg.type==='room_closed'){closed=true;connected=false;stopLatencyProbe();clearResume();latestState=null;peerList=[];if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;notifyStatus('closed');say('Комната закрыта.');try{socket.close();}catch(e){}}
         });
         socket.addEventListener('close',()=>{
           if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;
           if(generation!==connectGeneration||closed)return;
-          connected=false;latestState=null;peerList=[];peerView=null;
+          connected=false;stopLatencyProbe();latestState=null;peerList=[];peerView=null;
           if(!joined)settleError('Не удалось подключиться к серверу');
           else scheduleReconnect();
         });
@@ -1357,6 +1373,7 @@ function makePeerRooms(){
         get inputCounters(){return inputCounters;},
         get resumed(){return resumedSession;},
         get isConnected(){return connected;},
+        networkStats(){return {rttMs:rttMs===null?null:Math.round(rttMs),jitterMs:Math.round(rttJitterMs)};},
         isOwner(){return selfIsOwner;},
         onStatus(fn){if(typeof fn==='function')statusListeners.add(fn);return()=>statusListeners.delete(fn);},
         onReconnect(fn){if(typeof fn==='function')reconnectListeners.add(fn);return()=>reconnectListeners.delete(fn);},
@@ -1381,7 +1398,7 @@ function makePeerRooms(){
           ws.send(JSON.stringify({type:'presence',presence:patch}));return Promise.resolve(true);
         },
         leave(){
-          closed=true;connected=false;if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
+          closed=true;connected=false;stopLatencyProbe();if(reconnectTimer!==null)clearTimeout(reconnectTimer);reconnectTimer=null;if(socketConnectTimer!==null)clearTimeout(socketConnectTimer);socketConnectTimer=null;if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);socketWelcomeTimer=null;
           if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'leave'}));
           clearResume();resumeToken=null;notifyStatus('closed');if(ws)ws.close();return Promise.resolve();
         }
