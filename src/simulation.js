@@ -292,7 +292,7 @@ class MatchRoom {
       const owner = this.fighters.get(field.owner);
       if (!owner || !owner.alive) { this.fields.splice(i, 1); continue; }
       field.t += dt;
-      const radius = Math.min(field.maxRadius, field.startRadius + Math.max(0, field.t - 0.8) * 0.72);
+      const radius = Math.min(field.maxRadius, field.startRadius + Math.max(0, field.t - 0.8) * 1.0);
       while (field.t >= field.nextTick && field.t <= field.duration) {
         for (const target of this.fighters.values()) {
           if (target.id === field.owner || !target.alive || Math.abs(target.y - field.y) >= 2 || Math.hypot(target.x - field.x, target.z - field.z) > radius + 0.4) continue;
@@ -852,7 +852,7 @@ class MatchRoom {
       status: this.status, elapsed: this.elapsed, timeLeft: Math.max(0, MATCH_SECONDS - this.elapsed), winnerId: this.winnerId,
       cages: this.cages.map(cage => ({ id: cage.id, owner: cage.owner, x: cage.x, y: cage.y, z: cage.z, radius: cage.radius, t: cage.t })),
       rings: this.rings.map(ring => ({ id: ring.id, owner: ring.owner, x: ring.x, y: ring.y, z: ring.z, t: ring.t, hit: ring.hit.slice(), angle: ring.angle, arc: ring.arc })),
-      fields: this.fields.map(field => ({ id: field.id, owner: field.owner, x: field.x, y: field.y, z: field.z, t: field.t, duration: field.duration, radius: Math.min(field.maxRadius, field.startRadius + Math.max(0, field.t - 0.8) * 0.72) })),
+      fields: this.fields.map(field => ({ id: field.id, owner: field.owner, x: field.x, y: field.y, z: field.z, t: field.t, duration: field.duration, radius: Math.min(field.maxRadius, field.startRadius + Math.max(0, field.t - 0.8) * 1.0) })),
       whips: this.whips.map(whip => ({ id: whip.id, owner: whip.owner, x: whip.x, y: whip.y, z: whip.z, angle: whip.angle, t: whip.t, duration: whip.duration, crest: whip.crest })),
       zones: this.zones.map(zone => ({ id: zone.id, owner: zone.owner, x: zone.x, y: zone.y, z: zone.z, r: zone.r, rot: zone.rot, square: zone.square, delay: zone.delay, t: zone.t, damage: zone.damage, label: zone.label, tall: zone.tall, once: zone.once ? [...zone.once] : null })),
       triangles: this.triangles.map(triangle => ({ id: triangle.id, owner: triangle.owner, x: triangle.x, y: triangle.y, z: triangle.z, angle: triangle.angle, distance: triangle.distance, full: triangle.full })),
