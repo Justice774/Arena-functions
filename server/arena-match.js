@@ -2,7 +2,7 @@
 
 const { createArena, stepMovement } = require('./arena-simulation');
 const { stepLifecycle } = require('./arena-lifecycle');
-const { startBasicAttack, stepCombatEffects } = require('./arena-combat');
+const { startBasicAttack, startAbility, stepCombatEffects } = require('./arena-combat');
 
 function createMatchState(options = {}) {
   const fighters = Array.isArray(options.fighters) ? options.fighters : [];
@@ -65,7 +65,11 @@ function simulateMatchTick(state, inputs, dt, tick) {
     } else if (Math.hypot(controls.mx || 0, controls.mz || 0) > 0.1) {
       fighter.face = Math.atan2(controls.mx, controls.mz);
     }
-    if (controls.fire) startBasicAttack(fighter, controls.aim, state);
+    if (controls.fire && !(fighter.kind === 'exp' && controls.e && fighter.cde <= 0)) {
+      startBasicAttack(fighter, controls.aim, state);
+    }
+    if (controls.q) startAbility(fighter, 'q', controls.aim, state);
+    if (controls.e) startAbility(fighter, 'e', controls.aim, state);
     stepMovement(fighter, controls, dt, state.arena);
   }
 
