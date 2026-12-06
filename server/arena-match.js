@@ -1,7 +1,7 @@
 'use strict';
 
 const { createArena, stepMovement } = require('./arena-simulation');
-const { stepLifecycle } = require('./arena-lifecycle');
+const { stepLifecycle, applyDamage } = require('./arena-lifecycle');
 const { startBasicAttack, startAbility, stepCombatEffects } = require('./arena-combat');
 
 function createMatchState(options = {}) {
@@ -65,12 +65,26 @@ function simulateMatchTick(state, inputs, dt, tick) {
     } else if (Math.hypot(controls.mx || 0, controls.mz || 0) > 0.1) {
       fighter.face = Math.atan2(controls.mx, controls.mz);
     }
+    const wasLeaping = !!fighter.leap;
     if (controls.fire && !(fighter.kind === 'exp' && controls.e && fighter.cde <= 0)) {
       startBasicAttack(fighter, controls.aim, state);
     }
     if (controls.q) startAbility(fighter, 'q', controls.aim, state);
     if (controls.e) startAbility(fighter, 'e', controls.aim, state);
     stepMovement(fighter, controls, dt, state.arena);
+    if (wasLeaping && !fighter.leap) {
+      for (const target of state.fighters) {
+        if (target === fighter || !target.alive || target.team === fighter.team) continue;
+        const dx = target.x - fighter.x, dz = target.z - fighter.z;
+        const dy = target.y - fighter.y + 0.4;
+        const distanceSq = dx * dx + dy * dy + dz * dz;
+        if (distanceSq >= 16) continue;
+        applyDamage(target, 25 * (1 - distanceSq / 16), fighter, {
+          difficulty: state.difficulty,
+          canHit: (_source, victim) => !state.arena.geometry.solidBlocksSegment(fighter, victim)
+        });
+      }
+    }
   }
 
   stepCombatEffects(state, dt);
