@@ -277,7 +277,7 @@ console.log('PASS: rejected 1/x wall placement does not consume cooldown or emit
 assert.ok(html.includes('peer(id){return peerIndex.get(id)||null;}'),'host input reads use the cached peer index');
 assert.ok(html.includes('peerView=[self]'),'peer view arrays are rebuilt only when the server peer list changes');
 assert.ok(html.includes('if(now-net.inputSent<33) return;'),'guest input traffic is capped at 30 Hz');
-assert.ok(html.includes('const p=net.room.peer(f.remote)'),'remote fighters avoid rebuilding and scanning peer views');
+assert.ok(html.includes('const i=net.room.inputFrom(f.remote)'),'remote fighters read their latest dedicated input message by peer id');
 console.log('PASS: multiplayer peer lookups are cached and guest input updates are rate-limited');
 
 assert.ok(html.includes("new URLSearchParams(location.search).get('perf')==='1'"),'performance overlay is opt-in');
