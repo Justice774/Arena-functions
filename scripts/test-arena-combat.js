@@ -20,6 +20,8 @@ const openArena = createArena({ blocks: [], walls: [] });
 const redState = createMatchState({ fighters: [red, victim], arena: openArena });
 runTicks(redState, 1, () => new Map([['red', { fire: true, mx: 0, mz: 0 }]]));
 assert.equal(redState.effects[0].type, 'sprout');
+assert.equal(redState.events[0].type, 'a', 'server records basic attacks for client visuals');
+assert.equal(redState.events[0].fighterId, 'red');
 runTicks(redState, 90);
 assert.ok(victim.hp < victim.maxHp, 'red sprout travels and applies distance-scaled server damage');
 assert.equal(redState.effects.length, 0, 'projectile is removed after a hit');
@@ -66,6 +68,7 @@ runTicks(fieldState, 1, () => new Map([['red-caster', {
   q: true, aim: { x: -7, y: 0, z: -3 }, aiming: true
 }]]));
 assert.equal(fieldState.effects[0].type, 'field');
+assert.equal(fieldState.events[0].type, 'q', 'server records Q casts for client visuals');
 runTicks(fieldState, 200);
 assert.ok(fieldTarget.hp < fieldTarget.maxHp,
   'red Q field applies periodic server damage at its growing radius');
@@ -77,6 +80,7 @@ runTicks(redEState, 1, () => new Map([['red-booster', { e: true }]]));
 assert.equal(redBooster.surge, 1.6);
 assert.equal(redBooster.overheat, 3);
 assert.equal(redBooster.keep, 4);
+assert.equal(redEState.events[0].type, 'e', 'server records E casts for client visuals');
 
 const blueCaster = createFighterState({ id: 'blue-caster', kind: 'sin', team: 1, descriptor });
 const waveTarget = createFighterState({ id: 'wave-target', kind: 'exp', team: 2, descriptor });
