@@ -1295,7 +1295,7 @@ function makePeerRooms(){
           if(generation!==connectGeneration||closed)return;
           try{socket.send(JSON.stringify({type:'join',room:roomId,role,authoritative:true,...(resumeToken?{resumeToken}:{})}));
             if(socketWelcomeTimer!==null)clearTimeout(socketWelcomeTimer);
-            socketWelcomeTimer=setTimeout(()=>{if(generation===connectGeneration&&!closed&&!joined){try{socket.close();}catch(e){if(isReconnect)scheduleReconnect();else settleError('Сервер не подтвердил вход в комнату');}}},4000);}
+            socketWelcomeTimer=setTimeout(()=>{if(generation===connectGeneration&&!closed&&(!joined||reconnecting)){try{socket.close();}catch(e){if(isReconnect)scheduleReconnect();else settleError('Сервер не подтвердил вход в комнату');}}},4000);}
           catch(e){try{socket.close();}catch(ignore){}}
         });
         socket.addEventListener('message',ev=>{
