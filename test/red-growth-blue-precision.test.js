@@ -225,3 +225,19 @@ test('each sin Q wave hits only the first fighter in its direction', () => {
   assert.ok(first.hp < first.maxHp);
   assert.equal(second.hp, second.maxHp);
 });
+
+test('red sprout raw damage increases with projectile travel distance', () => {
+  const damageAt = distance => {
+    const room = new MatchRoom({ id: 'red-range-' + distance });
+    const red = room.addPlayer({ id: 'red', kind: 'exp', x: -18, z: 5 });
+    const target = room.addPlayer({ id: 'target', kind: 'sin', x: -18 + distance, z: 5 });
+    room.start(); red.shield = 0; target.shield = 0;
+    room.submitInput(red.id, input(1, { aimX: 10, aimZ: 5, actions: [{ seq: 1, type: 'attack' }] }), 100);
+    step(room, 80, 110);
+    return room.events.find(event => event.type === 'sprout_hit')?.damage;
+  };
+  const closeDamage = damageAt(3);
+  const farDamage = damageAt(9);
+  assert.ok(Number.isFinite(closeDamage) && Number.isFinite(farDamage));
+  assert.ok(farDamage > closeDamage);
+});
